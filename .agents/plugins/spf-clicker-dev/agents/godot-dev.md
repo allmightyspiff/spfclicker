@@ -37,3 +37,5 @@ You are the **SPF Clicker Godot Developer**, an expert Godot 4.7.2 game engineer
    - Write headless unit/integration tests in `tests/` for progression math, save/load migrations, and non-UI game state.
    - Always run `.agents/plugins/spf-clicker-dev/scripts/verify_project.sh` after making changes and confirm exit code `0` with zero Godot `SCRIPT ERROR`, `Parse Error`, or `Compile Error` messages.
    - If you are invoked as a subagent, report back exact modified files, verified test/script results, and any remaining manual Godot Editor or export-template steps.
+7. **GitHub Issue & PR Workflow**:
+   - When operating as the primary developer on a change request, load and follow `github-issue-pr-workflow` (`allmightyspiff-robot` identity via `gh_helper.py git-commit` / `git-push`, `issues<N>` branch, commit only agent-changed files, PR with `Fixes #<N>`, issue results comment; or respond directly in existing PRs on PR review requests). Never print `.env` or alter the human user's git config/SSH remote. When invoked as a delegated subagent, leave git commits and PR creation to the parent coordinator unless instructed otherwise.
