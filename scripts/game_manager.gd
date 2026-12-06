@@ -23,13 +23,23 @@ var volume: float = 1.0: # 0.0 to 1.0
 var score: int = 0:
 	set(value):
 		score = maxi(0, value)
+		if score > total_clicks_earned:
+			total_clicks_earned = score
 		score_changed.emit(score)
 
+var total_clicks_earned: int = 0
+var enemies_destroyed: int = 0
+
 const UpgradeSource = preload("res://scripts/upgrade_source.gd")
+const EnemyData = preload("res://scripts/enemies/enemy_data.gd")
 
 # Upgrades collection (UpgradeSource instances)
 var upgrades: Array = []
 var upgrades_by_id: Dictionary = {}
+
+# Enemy definitions (EnemyData instances)
+var enemy_definitions: Array[EnemyData] = []
+var enemy_definitions_by_id: Dictionary = {}
 
 # Backward-compatibility accessors
 var auto_clickers: int:
@@ -63,6 +73,7 @@ const AUTO_SAVE_INTERVAL: float = 15.0
 
 func _ready() -> void:
 	_load_upgrade_definitions()
+	_load_enemy_definitions()
 	if has_save_file():
 		_load_settings_from_save()
 	_update_audio_server(volume)
@@ -99,6 +110,87 @@ func _load_upgrade_definitions() -> void:
 func get_upgrade_by_id(id: String) -> UpgradeSource:
 	return upgrades_by_id.get(id, null)
 
+func _load_enemy_definitions() -> void:
+	enemy_definitions.clear()
+	enemy_definitions_by_id.clear()
+
+	var json_path: String = "res://data/enemies.json"
+	if FileAccess.file_exists(json_path):
+		var file: FileAccess = FileAccess.open(json_path, FileAccess.READ)
+		if file:
+			var content: String = file.get_as_text()
+			file.close()
+			var json: JSON = JSON.new()
+			if json.parse(content) == OK and typeof(json.data) == TYPE_ARRAY:
+				for item: Variant in json.data:
+					if typeof(item) == TYPE_DICTIONARY:
+						var def: EnemyData = EnemyData.from_dict(item as Dictionary)
+						enemy_definitions.append(def)
+						enemy_definitions_by_id[def.id] = def
+
+	if enemy_definitions.is_empty():
+		var fallback_defs: Array[Dictionary] = [
+			{
+				"id": "pirate_frigate",
+				"display_name": "Pirate Frigate",
+				"description": "Scrap-welded junkrat cargo raider that plunders clicks in a straight run.",
+				"tier": 1,
+				"unlock_clicks": 100,
+				"max_hp": 3,
+				"speed": 85.0,
+				"steal_amount": 15,
+				"bounty": 25,
+				"path_type": "straight",
+				"evasion_type": "none",
+				"texture_path": "res://textures/enemies/pirate_frigate.png",
+				"accent_color": "#F97316",
+			},
+			{
+				"id": "corporate_frigate",
+				"display_name": "Corporate Frigate",
+				"description": "Armored syndicate cargo vessel executing a steady extraction sweep.",
+				"tier": 1,
+				"unlock_clicks": 100,
+				"max_hp": 4,
+				"speed": 72.0,
+				"steal_amount": 20,
+				"bounty": 35,
+				"path_type": "straight",
+				"evasion_type": "none",
+				"texture_path": "res://textures/enemies/corporate_frigate.png",
+				"accent_color": "#38BDF8",
+			},
+			{
+				"id": "alien_saucer",
+				"display_name": "Alien Saucer",
+				"description": "Classic spinning flying saucer darting in for a quick energy siphon.",
+				"tier": 1,
+				"unlock_clicks": 100,
+				"max_hp": 2,
+				"speed": 105.0,
+				"steal_amount": 12,
+				"bounty": 30,
+				"path_type": "straight",
+				"evasion_type": "none",
+				"texture_path": "res://textures/enemies/alien_saucer.png",
+				"accent_color": "#4ADE80",
+			},
+		]
+		for fallback_item: Dictionary in fallback_defs:
+			var fallback_def: EnemyData = EnemyData.from_dict(fallback_item)
+			enemy_definitions.append(fallback_def)
+			enemy_definitions_by_id[fallback_def.id] = fallback_def
+
+func get_enemy_definition_by_id(id: String) -> EnemyData:
+	return enemy_definitions_by_id.get(id, null) as EnemyData
+
+func get_unlocked_enemies() -> Array[EnemyData]:
+	var unlocked: Array[EnemyData] = []
+	for def: EnemyData in enemy_definitions:
+		if total_clicks_earned >= def.unlock_clicks:
+			unlocked.append(def)
+	return unlocked
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_PREDELETE:
 		if score > 0 or get_total_cps() > 0:
@@ -120,7 +212,23 @@ func _process(delta: float) -> void:
 			save_game()
 
 func add_click(amount: int = 1) -> void:
+	if amount > 0:
+		total_clicks_earned += amount
 	score += amount
+
+func steal_clicks(amount: int) -> int:
+	var actual: int = mini(score, maxi(0, amount))
+	if actual > 0:
+		score -= actual
+	return actual
+
+func reward_enemy_destroyed(bounty: int, returned_clicks: int) -> int:
+	var safe_bounty: int = maxi(0, bounty)
+	var safe_returned: int = maxi(0, returned_clicks)
+	total_clicks_earned += safe_bounty
+	score += safe_bounty + safe_returned
+	enemies_destroyed += 1
+	return safe_bounty + safe_returned
 
 func get_total_cps() -> int:
 	var total = 0
@@ -168,6 +276,8 @@ func buy_double_clicker() -> bool:
 
 func reset_score() -> void:
 	score = 0
+	total_clicks_earned = 0
+	enemies_destroyed = 0
 	for u in upgrades:
 		u.reset()
 	_auto_click_accumulator = 0.0
@@ -214,6 +324,8 @@ func save_game() -> bool:
 		"player_name": player_name,
 		"volume": volume,
 		"score": score,
+		"total_clicks_earned": total_clicks_earned,
+		"enemies_destroyed": enemies_destroyed,
 		"upgrades": upgrades_save_dict,
 		"auto_clickers": auto_clickers, # Legacy field compatibility
 		"double_clickers": double_clickers, # Legacy field compatibility
@@ -255,6 +367,14 @@ func load_game() -> bool:
 		volume = float(data["volume"])
 	if data.has("score"):
 		score = int(data["score"])
+	if data.has("total_clicks_earned"):
+		total_clicks_earned = maxi(score, int(data["total_clicks_earned"]))
+	else:
+		total_clicks_earned = score
+	if data.has("enemies_destroyed"):
+		enemies_destroyed = maxi(0, int(data["enemies_destroyed"]))
+	else:
+		enemies_destroyed = 0
 		
 	# Restore dynamic upgrades dictionary
 	if data.has("upgrades") and typeof(data["upgrades"]) == TYPE_DICTIONARY:
