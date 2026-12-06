@@ -5,7 +5,6 @@ const UpgradeSource = preload("res://scripts/upgrade_source.gd")
 
 signal clicked(amount: int)
 
-@export var bong_player_node: AudioStreamPlayer
 @export var fx_container_node: Control
 
 var upgrades: Array = []
@@ -38,8 +37,6 @@ func _ready() -> void:
 		pivot_offset = size / 2.0
 		
 	# Find node references if not explicitly assigned
-	if bong_player_node == null and has_node("%BongPlayer"):
-		bong_player_node = get_node("%BongPlayer")
 	if fx_container_node == null and has_node("%FXContainer"):
 		fx_container_node = get_node("%FXContainer")
 		
@@ -56,15 +53,9 @@ func _on_pressed() -> void:
 func click() -> void:
 	GameManager.add_click(click_power)
 	_extra_spin += 3.0
-	play_click_sound()
 	animate_bounce()
 	spawn_floating_text("+%d" % click_power)
 	clicked.emit(click_power)
-
-func play_click_sound() -> void:
-	if bong_player_node:
-		bong_player_node.pitch_scale = randf_range(0.96, 1.04)
-		bong_player_node.play()
 
 func animate_bounce() -> void:
 	if _button_tween and _button_tween.is_valid():

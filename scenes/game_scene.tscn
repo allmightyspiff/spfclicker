@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://dfhunhyg8lyb4"]
 
 [ext_resource type="Script" uid="uid://dc7fhmudkltvl" path="res://scripts/game_scene.gd" id="1_gamescene"]
-[ext_resource type="AudioStream" path="res://audio/bong.tres" id="2_bong"]
 [ext_resource type="Texture2D" path="res://textures/black_hole.tres" id="3_blackhole"]
 [ext_resource type="Script" path="res://scripts/clicker_source.gd" id="4_clickersource"]
 [ext_resource type="Texture2D" path="res://textures/milky_way_bg.tres" id="5_milkyway"]
@@ -195,11 +194,6 @@ corner_radius_bottom_left = 8
 
 [node name="GameScene" type="Node2D" unique_id=1184466388]
 script = ExtResource("1_gamescene")
-
-[node name="BongPlayer" type="AudioStreamPlayer" parent="."]
-unique_name_in_owner = true
-stream = ExtResource("2_bong")
-bus = &"Master"
 
 [node name="ExplosionPlayer" type="AudioStreamPlayer" parent="."]
 unique_name_in_owner = true
