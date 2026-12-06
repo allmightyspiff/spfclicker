@@ -25,20 +25,32 @@ var score: int = 0:
 		score = maxi(0, value)
 		score_changed.emit(score)
 
-# Clicker Upgrades
-var auto_clickers: int = 0:
-	set(value):
-		auto_clickers = maxi(0, value)
-		clickers_changed.emit()
+const UpgradeSource = preload("res://scripts/upgrade_source.gd")
 
-var double_clickers: int = 0:
-	set(value):
-		double_clickers = maxi(0, value)
-		clickers_changed.emit()
+# Upgrades collection (UpgradeSource instances)
+var upgrades: Array = []
+var upgrades_by_id: Dictionary = {}
 
-const AUTO_CLICKER_BASE_COST: int = 100
-const DOUBLE_CLICKER_BASE_COST: int = 200
-const COST_MULTIPLIER: float = 1.12
+# Backward-compatibility accessors
+var auto_clickers: int:
+	get:
+		var u = get_upgrade_by_id("auto_clicker")
+		return u.count if u else 0
+	set(value):
+		var u = get_upgrade_by_id("auto_clicker")
+		if u:
+			u.count = maxi(0, value)
+			clickers_changed.emit()
+
+var double_clickers: int:
+	get:
+		var u = get_upgrade_by_id("double_clicker")
+		return u.count if u else 0
+	set(value):
+		var u = get_upgrade_by_id("double_clicker")
+		if u:
+			u.count = maxi(0, value)
+			clickers_changed.emit()
 
 const SAVE_PATHS: Array[String] = [
 	"user://savegame.json",
@@ -50,15 +62,46 @@ var _auto_save_timer: float = 0.0
 const AUTO_SAVE_INTERVAL: float = 15.0
 
 func _ready() -> void:
-	# Load settings / preferences if saved file exists
+	_load_upgrade_definitions()
 	if has_save_file():
 		_load_settings_from_save()
 	_update_audio_server(volume)
 
+func _load_upgrade_definitions() -> void:
+	upgrades.clear()
+	upgrades_by_id.clear()
+	
+	var json_path = "res://data/upgrades.json"
+	if FileAccess.file_exists(json_path):
+		var file = FileAccess.open(json_path, FileAccess.READ)
+		if file:
+			var content = file.get_as_text()
+			file.close()
+			var json = JSON.new()
+			if json.parse(content) == OK and typeof(json.data) == TYPE_ARRAY:
+				for item in json.data:
+					if typeof(item) == TYPE_DICTIONARY:
+						var up = UpgradeSource.from_dict(item)
+						upgrades.append(up)
+						upgrades_by_id[up.id] = up
+						up.count_changed.connect(func(_c): clickers_changed.emit())
+						
+	# Fallback default upgrades if JSON was empty or missing
+	if upgrades.is_empty():
+		var def_auto = UpgradeSource.new("auto_clicker", "Auto Clicker", "+1 click per second", 100, 1, 1.12)
+		var def_double = UpgradeSource.new("double_clicker", "Double Clicker", "+2 clicks per second", 200, 2, 1.12)
+		upgrades = [def_auto, def_double]
+		upgrades_by_id["auto_clicker"] = def_auto
+		upgrades_by_id["double_clicker"] = def_double
+		def_auto.count_changed.connect(func(_c): clickers_changed.emit())
+		def_double.count_changed.connect(func(_c): clickers_changed.emit())
+
+func get_upgrade_by_id(id: String) -> UpgradeSource:
+	return upgrades_by_id.get(id, null)
+
 func _notification(what: int) -> void:
-	# Automatically persist game state when closing or quitting
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_PREDELETE:
-		if score > 0 or auto_clickers > 0 or double_clickers > 0:
+		if score > 0 or get_total_cps() > 0:
 			save_game()
 
 func _process(delta: float) -> void:
@@ -70,8 +113,7 @@ func _process(delta: float) -> void:
 			_auto_click_accumulator -= float(clicks_to_add)
 			add_click(clicks_to_add)
 			
-	# Periodic background auto-save if in a game session with progress
-	if score > 0 or auto_clickers > 0 or double_clickers > 0:
+	if score > 0 or get_total_cps() > 0:
 		_auto_save_timer += delta
 		if _auto_save_timer >= AUTO_SAVE_INTERVAL:
 			_auto_save_timer = 0.0
@@ -81,44 +123,56 @@ func add_click(amount: int = 1) -> void:
 	score += amount
 
 func get_total_cps() -> int:
-	return (auto_clickers * 1) + (double_clickers * 2)
+	var total = 0
+	for u in upgrades:
+		total += u.get_total_cps()
+	return total
 
+func can_afford_upgrade(upgrade: UpgradeSource) -> bool:
+	if upgrade == null:
+		return false
+	return score >= upgrade.get_current_cost()
+
+func buy_upgrade(upgrade: UpgradeSource) -> bool:
+	if upgrade == null:
+		return false
+	var cost = upgrade.get_current_cost()
+	if score >= cost:
+		score -= cost
+		upgrade.count += 1
+		save_game()
+		clickers_changed.emit()
+		return true
+	return false
+
+# Backwards compatibility methods
 func get_auto_clicker_cost() -> int:
-	return int(round(AUTO_CLICKER_BASE_COST * pow(COST_MULTIPLIER, auto_clickers)))
+	var u = get_upgrade_by_id("auto_clicker")
+	return u.get_current_cost() if u else 100
 
 func get_double_clicker_cost() -> int:
-	return int(round(DOUBLE_CLICKER_BASE_COST * pow(COST_MULTIPLIER, double_clickers)))
+	var u = get_upgrade_by_id("double_clicker")
+	return u.get_current_cost() if u else 200
 
 func can_afford_auto_clicker() -> bool:
-	return score >= get_auto_clicker_cost()
+	return can_afford_upgrade(get_upgrade_by_id("auto_clicker"))
 
 func can_afford_double_clicker() -> bool:
-	return score >= get_double_clicker_cost()
+	return can_afford_upgrade(get_upgrade_by_id("double_clicker"))
 
 func buy_auto_clicker() -> bool:
-	var cost = get_auto_clicker_cost()
-	if score >= cost:
-		score -= cost
-		auto_clickers += 1
-		save_game() # Save progress immediately on milestone purchase
-		return true
-	return false
+	return buy_upgrade(get_upgrade_by_id("auto_clicker"))
 
 func buy_double_clicker() -> bool:
-	var cost = get_double_clicker_cost()
-	if score >= cost:
-		score -= cost
-		double_clickers += 1
-		save_game() # Save progress immediately on milestone purchase
-		return true
-	return false
+	return buy_upgrade(get_upgrade_by_id("double_clicker"))
 
 func reset_score() -> void:
 	score = 0
-	auto_clickers = 0
-	double_clickers = 0
+	for u in upgrades:
+		u.reset()
 	_auto_click_accumulator = 0.0
 	_auto_save_timer = 0.0
+	clickers_changed.emit()
 
 # ---------------------------------------------------------
 # Save & Load File System
@@ -151,13 +205,18 @@ func save_game() -> bool:
 		printerr("Failed to save game to file at path: ", path, " error code: ", FileAccess.get_open_error())
 		return false
 	
+	var upgrades_save_dict: Dictionary = {}
+	for u in upgrades:
+		upgrades_save_dict[u.id] = u.count
+	
 	var save_data = {
-		"version": 1,
+		"version": 2,
 		"player_name": player_name,
 		"volume": volume,
 		"score": score,
-		"auto_clickers": auto_clickers,
-		"double_clickers": double_clickers,
+		"upgrades": upgrades_save_dict,
+		"auto_clickers": auto_clickers, # Legacy field compatibility
+		"double_clickers": double_clickers, # Legacy field compatibility
 		"saved_at": Time.get_datetime_string_from_system()
 	}
 	
@@ -196,14 +255,29 @@ func load_game() -> bool:
 		volume = float(data["volume"])
 	if data.has("score"):
 		score = int(data["score"])
-	if data.has("auto_clickers"):
-		auto_clickers = int(data["auto_clickers"])
-	if data.has("double_clickers"):
-		double_clickers = int(data["double_clickers"])
+		
+	# Restore dynamic upgrades dictionary
+	if data.has("upgrades") and typeof(data["upgrades"]) == TYPE_DICTIONARY:
+		var u_dict: Dictionary = data["upgrades"]
+		for up_id in u_dict:
+			var u = get_upgrade_by_id(str(up_id))
+			if u:
+				u.count = int(u_dict[up_id])
+	else:
+		# Fallback to legacy save fields
+		if data.has("auto_clickers"):
+			var u = get_upgrade_by_id("auto_clicker")
+			if u:
+				u.count = int(data["auto_clickers"])
+		if data.has("double_clickers"):
+			var u = get_upgrade_by_id("double_clicker")
+			if u:
+				u.count = int(data["double_clickers"])
 	
 	_auto_click_accumulator = 0.0
 	_auto_save_timer = 0.0
 	
+	clickers_changed.emit()
 	game_loaded.emit()
 	return true
 

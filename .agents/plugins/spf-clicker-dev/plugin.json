@@ -1,0 +1,11 @@
+{
+  "name": "spf-clicker-dev",
+  "displayName": "SPF Clicker Godot Developer",
+  "version": "1.0.0",
+  "description": "Code-first Godot 4.7 game developer agent, skills, and headless verification hooks for SPF Clicker (portrait Mobile & Web cel-shaded HD 2D sci-fi clicker).",
+  "suggestedPrompts": [
+    "Configure project.godot and responsive safe-area layouts for portrait 1080x1920 Mobile and WebGL 2 Web builds",
+    "Create a WebGL-compatible cel-shaded HD 2D sci-fi shader, Theme resource, and pooled click VFX for ClickerSource",
+    "Expand upgrades and prestige progression with big-number formatting, bulk buying, and user:// offline earnings"
+  ]
+}
