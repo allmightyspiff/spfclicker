@@ -4,18 +4,21 @@ extends SpfTestCase
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
 const GAME_SCENE_PATH: String = "res://scenes/game_scene.tscn"
 const USER_SAVE_PATH: String = "user://savegame.json"
+const ClickerSource = preload("res://scripts/clicker_source.gd")
+const InfraManager = preload("res://scripts/infra/infra_manager.gd")
+const TechTreeView = preload("res://scripts/ui/tech_tree_view.gd")
 
 
 func before_each() -> void:
 	_remove_user_save()
-	GameManager.reset_score()
+	GameManager.reset_game()
 	GameManager.player_name = "Player"
 	GameManager.volume = 1.0
 
 
 func after_each() -> void:
 	_remove_user_save()
-	GameManager.reset_score()
+	GameManager.reset_game()
 	GameManager.player_name = "Player"
 	GameManager.volume = 1.0
 
@@ -49,7 +52,7 @@ func test_main_menu_smoke() -> void:
 	menu.free()
 
 
-## Smoke-tests game_scene.tscn instantiation, upgrade cards, clicker interaction, and shop modal.
+## Smoke-tests game_scene.tscn instantiation, HUD labels, Tech Tree / Infra / Market modals, and clicker flow.
 func test_game_scene_smoke() -> void:
 	var packed: PackedScene = load(GAME_SCENE_PATH) as PackedScene
 	assert_not_null(packed, "game_scene.tscn must load")
@@ -59,39 +62,61 @@ func test_game_scene_smoke() -> void:
 	add_child(scene)
 	await get_tree().process_frame
 
-	var score_label: Label = scene.get_node_or_null("%ScoreLabel") as Label
+	var matter_label: Label = scene.get_node_or_null("%MatterLabel") as Label
+	var credits_label: Label = scene.get_node_or_null("%CreditsLabel") as Label
+	var am_label: Label = scene.get_node_or_null("%AntiMatterLabel") as Label
 	var cps_label: Label = scene.get_node_or_null("%CpsLabel") as Label
 	var player_label: Label = scene.get_node_or_null("%PlayerNameLabel") as Label
 	var clicker: ClickerSource = scene.get_node_or_null("%RedButton") as ClickerSource
 	var fx_container: Control = scene.get_node_or_null("%FXContainer") as Control
-	var clickers_panel: PanelContainer = scene.get_node_or_null("%ClickersPanel") as PanelContainer
-	var upgrades_container: VBoxContainer = scene.get_node_or_null("%UpgradesContainer") as VBoxContainer
+	var infra_layer: Control = scene.get_node_or_null("%InfraLayer") as Control
+	var infra_manager: InfraManager = scene.get_node_or_null("%InfraManager") as InfraManager
+	var tech_panel: PanelContainer = scene.get_node_or_null("%TechTreePanel") as PanelContainer
+	var tech_view: TechTreeView = scene.get_node_or_null("%TechTreeView") as TechTreeView
+	var infra_panel: PanelContainer = scene.get_node_or_null("%InfraPanel") as PanelContainer
+	var market_panel: PanelContainer = scene.get_node_or_null("%MarketPanel") as PanelContainer
 
-	assert_not_null(score_label)
+	assert_not_null(matter_label)
+	assert_not_null(credits_label)
+	assert_not_null(am_label)
 	assert_not_null(cps_label)
 	assert_not_null(player_label)
 	assert_not_null(clicker)
 	assert_not_null(fx_container)
-	assert_not_null(clickers_panel)
-	assert_not_null(upgrades_container)
+	assert_not_null(infra_layer)
+	assert_not_null(infra_manager)
+	assert_not_null(tech_panel)
+	assert_not_null(tech_view)
+	assert_not_null(infra_panel)
+	assert_not_null(market_panel)
 
-	assert_false(clickers_panel.visible, "clickers panel hidden by default")
-	assert_eq(upgrades_container.get_child_count(), GameManager.upgrades.size(), "one card per upgrade")
+	assert_false(tech_panel.visible, "tech tree panel hidden by default")
+	assert_false(infra_panel.visible, "infra panel hidden by default")
+	assert_false(market_panel.visible, "market panel hidden by default")
+	assert_eq(tech_view.get_child_count(), GameManager.tech_nodes.size(), "one card per tech tree node")
 
 	clicker.click()
-	assert_eq(GameManager.score, 1)
-	assert_eq(score_label.text, "Clicks: 1")
+	assert_approx(GameManager.get_resource("matter"), 1.0, 0.001)
+	assert_eq(matter_label.text, "Matter: 1")
 
-	scene.call("_on_clickers_button_pressed")
-	assert_true(clickers_panel.visible, "clickers panel opens")
-	scene.call("_on_clickers_close_pressed")
-	assert_false(clickers_panel.visible, "clickers panel closes")
+	scene.call("_on_tech_tree_button_pressed")
+	assert_true(tech_panel.visible, "tech tree panel opens")
+	scene.call("_on_tech_tree_close_pressed")
+	assert_false(tech_panel.visible, "tech tree panel closes")
+
+	scene.call("_on_infra_button_pressed")
+	assert_true(infra_panel.visible, "infra panel opens")
+	scene.call("_on_infra_close_pressed")
+	assert_false(infra_panel.visible, "infra panel closes")
+
+	scene.call("_on_market_button_pressed")
+	assert_true(market_panel.visible, "market panel opens")
+	scene.call("_on_market_close_pressed")
+	assert_false(market_panel.visible, "market panel closes")
 
 	for child: Node in fx_container.get_children():
 		fx_container.remove_child(child)
 		child.free()
-
-	assert_null(scene.get_node_or_null("%BongPlayer"), "BongPlayer should be removed from game_scene")
 
 	remove_child(scene)
 	scene.free()

@@ -15,6 +15,8 @@ extends Control
 func _ready() -> void:
 	# Hide settings dialog by default
 	settings_panel.visible = false
+	if OS.has_feature("web") or OS.has_feature("ios"):
+		exit_button.visible = false
 	
 	# Update continue button availability based on save file
 	_update_continue_button()
@@ -52,7 +54,7 @@ func _on_settings_pressed() -> void:
 	username_line_edit.grab_focus()
 
 func _on_exit_pressed() -> void:
-	if GameManager.score > 0 or GameManager.auto_clickers > 0 or GameManager.double_clickers > 0:
+	if GameManager.has_progress():
 		GameManager.save_game()
 	get_tree().quit()
 

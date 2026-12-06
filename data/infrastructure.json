@@ -1,0 +1,57 @@
+[
+  {
+    "id": "auto_miner",
+    "name": "Auto-Miner",
+    "description": "Tiny orbital mining vessel that orbits the black hole and generates 1 click/second.",
+    "base_costs": {
+      "matter": 75.0
+    },
+    "cost_multiplier": 1.5,
+    "max_hp": 50,
+    "heal_per_click": 10,
+    "action_interval": 1.0,
+    "orbit_radius": 180.0,
+    "orbit_speed": 0.9,
+    "patrol_speed": 0.0,
+    "sleep_duration": 0.0,
+    "credit_clicks_equivalent": 0.0,
+    "accent_color": "#22D3EE"
+  },
+  {
+    "id": "turret",
+    "name": "Defense Turret",
+    "description": "Stationary orbital turret that auto-clicks the closest incoming enemy at 1 click/second.",
+    "base_costs": {
+      "matter": 150.0,
+      "credits": 25.0
+    },
+    "cost_multiplier": 1.5,
+    "max_hp": 80,
+    "heal_per_click": 12,
+    "action_interval": 1.0,
+    "orbit_radius": 230.0,
+    "orbit_speed": 0.0,
+    "patrol_speed": 0.0,
+    "sleep_duration": 0.0,
+    "credit_clicks_equivalent": 0.0,
+    "accent_color": "#38BDF8"
+  },
+  {
+    "id": "trader",
+    "name": "Freighter Trader",
+    "description": "Boxy freighter that patrols to the screen edge, sleeps 10s, and returns with 25 clicks worth of Credits.",
+    "base_costs": {
+      "matter": 120.0
+    },
+    "cost_multiplier": 1.5,
+    "max_hp": 60,
+    "heal_per_click": 10,
+    "action_interval": 0.0,
+    "orbit_radius": 165.0,
+    "orbit_speed": 0.0,
+    "patrol_speed": 145.0,
+    "sleep_duration": 10.0,
+    "credit_clicks_equivalent": 25.0,
+    "accent_color": "#FBBF24"
+  }
+]

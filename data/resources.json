@@ -1,0 +1,98 @@
+[
+  {
+    "id": "matter",
+    "display_name": "Matter",
+    "short_label": "M",
+    "description": "Primary baryonic matter harvested from clicking the black hole.",
+    "color": "#22D3EE",
+    "unlocked_by_default": true,
+    "unlock_tech_id": "",
+    "sell_value": 1.0,
+    "base_drop_rate": 1.0,
+    "stealable": true
+  },
+  {
+    "id": "anti_matter",
+    "display_name": "Anti Matter",
+    "short_label": "AM",
+    "description": "Volatile antimatter particles captured rarely from singularity clicks.",
+    "color": "#E879F9",
+    "unlocked_by_default": true,
+    "unlock_tech_id": "",
+    "sell_value": 100.0,
+    "base_drop_rate": 0.000001,
+    "stealable": true
+  },
+  {
+    "id": "exotic_matter",
+    "display_name": "Exotic Matter",
+    "short_label": "EM",
+    "description": "Negative-energy spacetime matter unlocked via the Tech Tree.",
+    "color": "#A855F7",
+    "unlocked_by_default": false,
+    "unlock_tech_id": "unlock_exotic_matter",
+    "sell_value": 500.0,
+    "base_drop_rate": 0.005,
+    "stealable": true
+  },
+  {
+    "id": "mundane_matter",
+    "display_name": "Mundane Matter",
+    "short_label": "MM",
+    "description": "Dense stabilized orbital matter unlocked via the Tech Tree.",
+    "color": "#94A3B8",
+    "unlocked_by_default": false,
+    "unlock_tech_id": "unlock_mundane_matter",
+    "sell_value": 250.0,
+    "base_drop_rate": 0.01,
+    "stealable": true
+  },
+  {
+    "id": "dark_matter",
+    "display_name": "Dark Matter",
+    "short_label": "DM",
+    "description": "Non-luminous gravitational matter unlocked via the Tech Tree.",
+    "color": "#6366F1",
+    "unlocked_by_default": false,
+    "unlock_tech_id": "unlock_dark_matter",
+    "sell_value": 1000.0,
+    "base_drop_rate": 0.0025,
+    "stealable": true
+  },
+  {
+    "id": "plasma",
+    "display_name": "Plasma",
+    "short_label": "PL",
+    "description": "Superheated ionized accretion plasma unlocked via the Tech Tree.",
+    "color": "#FB923C",
+    "unlocked_by_default": false,
+    "unlock_tech_id": "unlock_plasma",
+    "sell_value": 750.0,
+    "base_drop_rate": 0.004,
+    "stealable": true
+  },
+  {
+    "id": "free_quarks",
+    "display_name": "Free Quarks",
+    "short_label": "FQ",
+    "description": "Deconfined fundamental quarks unlocked deep in the Tech Tree.",
+    "color": "#34D399",
+    "unlocked_by_default": false,
+    "unlock_tech_id": "unlock_free_quarks",
+    "sell_value": 2500.0,
+    "base_drop_rate": 0.001,
+    "stealable": true
+  },
+  {
+    "id": "credits",
+    "display_name": "Credits",
+    "short_label": "CR",
+    "description": "Galactic trade currency earned by selling resources and running Freighter Traders.",
+    "color": "#FBBF24",
+    "unlocked_by_default": true,
+    "unlock_tech_id": "",
+    "sell_value": 0.0,
+    "base_drop_rate": 0.0,
+    "stealable": true
+  }
+]

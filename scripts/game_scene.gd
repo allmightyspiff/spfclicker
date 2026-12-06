@@ -1,280 +1,713 @@
 extends Node2D
+## Main gameplay scene wiring the black hole clicker, resource HUD, Tech Tree, Infrastructure, Market, and Enemies.
 
 const ClickerSource = preload("res://scripts/clicker_source.gd")
-const UpgradeSource = preload("res://scripts/upgrade_source.gd")
+const NumberFormatter = preload("res://scripts/number_formatter.gd")
+const ResourceDef = preload("res://scripts/resources/resource_def.gd")
+const TechNode = preload("res://scripts/tech/tech_node.gd")
+const InfraData = preload("res://scripts/infra/infra_data.gd")
+const InfraUnit = preload("res://scripts/infra/infra_unit.gd")
+const InfraManager = preload("res://scripts/infra/infra_manager.gd")
+const AutoMinerUnit = preload("res://scripts/infra/auto_miner.gd")
+const TraderUnit = preload("res://scripts/infra/trader_unit.gd")
+const TechTreeView = preload("res://scripts/ui/tech_tree_view.gd")
 const Enemy = preload("res://scripts/enemies/enemy.gd")
 const EnemySpawner = preload("res://scripts/enemies/enemy_spawner.gd")
 const EnemyExplosion = preload("res://scripts/enemies/enemy_explosion.gd")
 
 @onready var background_rect: TextureRect = $CanvasLayer/Background
 @onready var player_name_label: Label = %PlayerNameLabel
-@onready var score_label: Label = %ScoreLabel
+@onready var matter_label: Label = %MatterLabel
 @onready var cps_label: Label = %CpsLabel
+@onready var anti_matter_label: Label = %AntiMatterLabel
+@onready var credits_label: Label = %CreditsLabel
+@onready var rare_resources_bar: HBoxContainer = %RareResourcesBar
+
 @onready var save_button: Button = %SaveButton
+@onready var tech_tree_button: Button = %TechTreeButton
+@onready var infra_button: Button = %InfraButton
+@onready var market_button: Button = %MarketButton
 @onready var menu_button: Button = %MenuButton
-@onready var clicker_source: TextureButton = %RedButton
+
+@onready var clicker_source: ClickerSource = %RedButton
+@onready var infra_layer: Control = %InfraLayer
+@onready var infra_manager: InfraManager = %InfraManager
 @onready var enemy_layer: Control = %EnemyLayer
 @onready var enemy_spawner: EnemySpawner = %EnemySpawner
 @onready var fx_container: Control = %FXContainer
 @onready var explosion_player: AudioStreamPlayer = %ExplosionPlayer
 
-# Clickers UI
-@onready var clickers_button: Button = %ClickersButton
-@onready var clickers_panel: PanelContainer = %ClickersPanel
-@onready var clickers_close_button: Button = %ClickersCloseButton
-@onready var passive_rate_label: Label = %PassiveRateLabel
-@onready var upgrades_container: VBoxContainer = %UpgradesContainer
+# Tech Tree Modal
+@onready var tech_tree_panel: PanelContainer = %TechTreePanel
+@onready var tech_stats_label: Label = %TechStatsLabel
+@onready var tech_tree_view: TechTreeView = %TechTreeView
+@onready var tech_selected_name: Label = %TechSelectedName
+@onready var tech_selected_desc: Label = %TechSelectedDesc
+@onready var tech_selected_req: Label = %TechSelectedReq
+@onready var tech_selected_cost: Label = %TechSelectedCost
+@onready var tech_buy_1_button: Button = %TechBuy1Button
+@onready var tech_buy_10_button: Button = %TechBuy10Button
+@onready var tech_tree_close_button: Button = %TechTreeCloseButton
 
-# Styles for dynamically created upgrade cards
-var card_stylebox: StyleBoxFlat
-var buy_btn_norm_style: StyleBoxFlat
-var buy_btn_hover_style: StyleBoxFlat
+# Infrastructure Modal
+@onready var infra_panel: PanelContainer = %InfraPanel
+@onready var infra_container: VBoxContainer = %InfraContainer
+@onready var infra_close_button: Button = %InfraCloseButton
 
-var _upgrade_card_views: Dictionary = {}
+# Market Modal
+@onready var market_panel: PanelContainer = %MarketPanel
+@onready var market_container: VBoxContainer = %MarketContainer
+@onready var market_close_button: Button = %MarketCloseButton
+
+var _card_stylebox: StyleBoxFlat
+var _buy_btn_norm_style: StyleBoxFlat
+var _buy_btn_hover_style: StyleBoxFlat
+var _sell_btn_norm_style: StyleBoxFlat
+var _sell_btn_hover_style: StyleBoxFlat
+
+var _rare_labels_by_id: Dictionary = {}
+var _infra_card_views: Dictionary = {}
+var _market_row_views: Dictionary = {}
+
 
 func _ready() -> void:
-	# Hide clickers panel by default
-	clickers_panel.visible = false
-	
+	tech_tree_panel.visible = false
+	infra_panel.visible = false
+	market_panel.visible = false
+
 	if background_rect and background_rect.texture == null:
 		if ResourceLoader.exists("res://textures/milky_way_bg.tres"):
 			background_rect.texture = load("res://textures/milky_way_bg.tres")
 		elif FileAccess.file_exists("res://textures/milky_way_bg.png"):
-			var img = Image.load_from_file("res://textures/milky_way_bg.png")
+			var img: Image = Image.load_from_file("res://textures/milky_way_bg.png")
 			if img:
 				background_rect.texture = ImageTexture.create_from_image(img)
-	
+
 	_init_styles()
-	
-	# Connect ClickerSource with GameManager upgrades
-	if clicker_source:
+
+	if clicker_source != null:
 		clicker_source.fx_container_node = fx_container
-		for up in GameManager.upgrades:
-			clicker_source.add_upgrade(up)
-	
-	# Build dynamic upgrade cards from GameManager.upgrades
-	_build_upgrade_cards()
-	
-	# Initialize UI from GameManager
-	_update_player_name(GameManager.player_name)
-	_update_score(GameManager.score)
-	_update_clickers_ui()
-	
-	# Connect signals
-	GameManager.score_changed.connect(_update_score)
-	GameManager.player_name_changed.connect(_update_player_name)
-	GameManager.clickers_changed.connect(_update_clickers_ui)
+
+	if infra_manager != null:
+		infra_manager.infra_layer = infra_layer
+		infra_manager.black_hole_node = clicker_source
+		infra_manager.enemy_spawner = enemy_spawner
+		infra_manager.unit_healed.connect(_on_infra_unit_healed)
+		infra_manager.unit_destroyed.connect(_on_infra_unit_destroyed)
+		infra_manager.trader_returned.connect(_on_trader_returned)
+		infra_manager.auto_miner_clicked.connect(_on_auto_miner_clicked)
+		infra_manager.sync_from_game_manager()
 
 	if enemy_spawner != null:
 		enemy_spawner.enemy_layer = enemy_layer
 		enemy_spawner.black_hole_node = clicker_source
-		enemy_spawner.enemy_stole_clicks.connect(_on_enemy_stole_clicks)
+		enemy_spawner.infra_manager = infra_manager
+		enemy_spawner.enemy_stole_resource.connect(_on_enemy_stole_resource)
+		enemy_spawner.enemy_attacked_infra.connect(_on_enemy_attacked_infra)
 		enemy_spawner.enemy_destroyed.connect(_on_enemy_destroyed)
 
+	_build_rare_resource_chips()
+	_build_infra_cards()
+	_build_market_rows()
+
+	_update_player_name(GameManager.player_name)
+	_refresh_all_ui()
+
+	# Autoload signals
+	GameManager.resources_changed.connect(_on_resources_changed)
+	GameManager.tech_tree_changed.connect(_on_tech_tree_changed)
+	GameManager.infra_changed.connect(_on_infra_changed)
+	GameManager.player_name_changed.connect(_update_player_name)
+	GameManager.game_loaded.connect(_on_game_loaded)
+
+	# UI signals
 	save_button.pressed.connect(_on_save_button_pressed)
+	tech_tree_button.pressed.connect(_on_tech_tree_button_pressed)
+	infra_button.pressed.connect(_on_infra_button_pressed)
+	market_button.pressed.connect(_on_market_button_pressed)
 	menu_button.pressed.connect(_on_menu_button_pressed)
-	clickers_button.pressed.connect(_on_clickers_button_pressed)
-	clickers_close_button.pressed.connect(_on_clickers_close_pressed)
+
+	tech_tree_close_button.pressed.connect(_on_tech_tree_close_pressed)
+	infra_close_button.pressed.connect(_on_infra_close_pressed)
+	market_close_button.pressed.connect(_on_market_close_pressed)
+
+	tech_buy_1_button.pressed.connect(_on_tech_buy_1_pressed)
+	tech_buy_10_button.pressed.connect(_on_tech_buy_10_pressed)
+	if tech_tree_view != null:
+		tech_tree_view.node_selected.connect(_on_tech_node_selected)
+		tech_tree_view.node_quick_buy.connect(_on_tech_node_quick_buy)
 
 
 func _exit_tree() -> void:
-	if GameManager.score_changed.is_connected(_update_score):
-		GameManager.score_changed.disconnect(_update_score)
+	if GameManager.resources_changed.is_connected(_on_resources_changed):
+		GameManager.resources_changed.disconnect(_on_resources_changed)
+	if GameManager.tech_tree_changed.is_connected(_on_tech_tree_changed):
+		GameManager.tech_tree_changed.disconnect(_on_tech_tree_changed)
+	if GameManager.infra_changed.is_connected(_on_infra_changed):
+		GameManager.infra_changed.disconnect(_on_infra_changed)
 	if GameManager.player_name_changed.is_connected(_update_player_name):
 		GameManager.player_name_changed.disconnect(_update_player_name)
-	if GameManager.clickers_changed.is_connected(_update_clickers_ui):
-		GameManager.clickers_changed.disconnect(_update_clickers_ui)
+	if GameManager.game_loaded.is_connected(_on_game_loaded):
+		GameManager.game_loaded.disconnect(_on_game_loaded)
+
+	if infra_manager != null:
+		if infra_manager.unit_healed.is_connected(_on_infra_unit_healed):
+			infra_manager.unit_healed.disconnect(_on_infra_unit_healed)
+		if infra_manager.unit_destroyed.is_connected(_on_infra_unit_destroyed):
+			infra_manager.unit_destroyed.disconnect(_on_infra_unit_destroyed)
+		if infra_manager.trader_returned.is_connected(_on_trader_returned):
+			infra_manager.trader_returned.disconnect(_on_trader_returned)
+		if infra_manager.auto_miner_clicked.is_connected(_on_auto_miner_clicked):
+			infra_manager.auto_miner_clicked.disconnect(_on_auto_miner_clicked)
+
 	if enemy_spawner != null:
-		if enemy_spawner.enemy_stole_clicks.is_connected(_on_enemy_stole_clicks):
-			enemy_spawner.enemy_stole_clicks.disconnect(_on_enemy_stole_clicks)
+		if enemy_spawner.enemy_stole_resource.is_connected(_on_enemy_stole_resource):
+			enemy_spawner.enemy_stole_resource.disconnect(_on_enemy_stole_resource)
+		if enemy_spawner.enemy_attacked_infra.is_connected(_on_enemy_attacked_infra):
+			enemy_spawner.enemy_attacked_infra.disconnect(_on_enemy_attacked_infra)
 		if enemy_spawner.enemy_destroyed.is_connected(_on_enemy_destroyed):
 			enemy_spawner.enemy_destroyed.disconnect(_on_enemy_destroyed)
 
+
 func _init_styles() -> void:
-	card_stylebox = StyleBoxFlat.new()
-	card_stylebox.bg_color = Color(0.14, 0.15, 0.21, 1.0)
-	card_stylebox.border_width_left = 1
-	card_stylebox.border_width_top = 1
-	card_stylebox.border_width_right = 1
-	card_stylebox.border_width_bottom = 1
-	card_stylebox.border_color = Color(0.24, 0.26, 0.35, 1.0)
-	card_stylebox.corner_radius_top_left = 8
-	card_stylebox.corner_radius_top_right = 8
-	card_stylebox.corner_radius_bottom_right = 8
-	card_stylebox.corner_radius_bottom_left = 8
-	card_stylebox.content_margin_left = 14
-	card_stylebox.content_margin_top = 12
-	card_stylebox.content_margin_right = 14
-	card_stylebox.content_margin_bottom = 12
+	_card_stylebox = StyleBoxFlat.new()
+	_card_stylebox.bg_color = Color(0.086, 0.129, 0.227, 1.0)
+	_card_stylebox.border_width_left = 1
+	_card_stylebox.border_width_top = 1
+	_card_stylebox.border_width_right = 1
+	_card_stylebox.border_width_bottom = 1
+	_card_stylebox.border_color = Color(0.20, 0.32, 0.48, 1.0)
+	_card_stylebox.corner_radius_top_left = 8
+	_card_stylebox.corner_radius_top_right = 8
+	_card_stylebox.corner_radius_bottom_right = 8
+	_card_stylebox.corner_radius_bottom_left = 8
+	_card_stylebox.content_margin_left = 14
+	_card_stylebox.content_margin_top = 10
+	_card_stylebox.content_margin_right = 14
+	_card_stylebox.content_margin_bottom = 10
 
-	buy_btn_norm_style = StyleBoxFlat.new()
-	buy_btn_norm_style.bg_color = Color(0.117647, 0.337255, 0.219608, 1.0)
-	buy_btn_norm_style.border_width_left = 1
-	buy_btn_norm_style.border_width_top = 1
-	buy_btn_norm_style.border_width_right = 1
-	buy_btn_norm_style.border_width_bottom = 1
-	buy_btn_norm_style.border_color = Color(0.25098, 0.65098, 0.4, 1.0)
-	buy_btn_norm_style.corner_radius_top_left = 6
-	buy_btn_norm_style.corner_radius_top_right = 6
-	buy_btn_norm_style.corner_radius_bottom_right = 6
-	buy_btn_norm_style.corner_radius_bottom_left = 6
-	buy_btn_norm_style.content_margin_left = 12
-	buy_btn_norm_style.content_margin_top = 6
-	buy_btn_norm_style.content_margin_right = 12
-	buy_btn_norm_style.content_margin_bottom = 6
+	_buy_btn_norm_style = StyleBoxFlat.new()
+	_buy_btn_norm_style.bg_color = Color(0.078, 0.325, 0.224, 1.0)
+	_buy_btn_norm_style.border_width_left = 1
+	_buy_btn_norm_style.border_width_top = 1
+	_buy_btn_norm_style.border_width_right = 1
+	_buy_btn_norm_style.border_width_bottom = 1
+	_buy_btn_norm_style.border_color = Color(0.204, 0.827, 0.600, 1.0)
+	_buy_btn_norm_style.corner_radius_top_left = 6
+	_buy_btn_norm_style.corner_radius_top_right = 6
+	_buy_btn_norm_style.corner_radius_bottom_right = 6
+	_buy_btn_norm_style.corner_radius_bottom_left = 6
+	_buy_btn_norm_style.content_margin_left = 10
+	_buy_btn_norm_style.content_margin_top = 6
+	_buy_btn_norm_style.content_margin_right = 10
+	_buy_btn_norm_style.content_margin_bottom = 6
 
-	buy_btn_hover_style = StyleBoxFlat.new()
-	buy_btn_hover_style.bg_color = Color(0.176471, 0.478431, 0.301961, 1.0)
-	buy_btn_hover_style.border_width_left = 1
-	buy_btn_hover_style.border_width_top = 1
-	buy_btn_hover_style.border_width_right = 1
-	buy_btn_hover_style.border_width_bottom = 1
-	buy_btn_hover_style.border_color = Color(0.4, 0.85098, 0.54902, 1.0)
-	buy_btn_hover_style.corner_radius_top_left = 6
-	buy_btn_hover_style.corner_radius_top_right = 6
-	buy_btn_hover_style.corner_radius_bottom_right = 6
-	buy_btn_hover_style.corner_radius_bottom_left = 6
-	buy_btn_hover_style.content_margin_left = 12
-	buy_btn_hover_style.content_margin_top = 6
-	buy_btn_hover_style.content_margin_right = 12
-	buy_btn_hover_style.content_margin_bottom = 6
+	_buy_btn_hover_style = StyleBoxFlat.new()
+	_buy_btn_hover_style.bg_color = Color(0.118, 0.467, 0.322, 1.0)
+	_buy_btn_hover_style.border_width_left = 1
+	_buy_btn_hover_style.border_width_top = 1
+	_buy_btn_hover_style.border_width_right = 1
+	_buy_btn_hover_style.border_width_bottom = 1
+	_buy_btn_hover_style.border_color = Color(0.40, 0.90, 0.65, 1.0)
+	_buy_btn_hover_style.corner_radius_top_left = 6
+	_buy_btn_hover_style.corner_radius_top_right = 6
+	_buy_btn_hover_style.corner_radius_bottom_right = 6
+	_buy_btn_hover_style.corner_radius_bottom_left = 6
+	_buy_btn_hover_style.content_margin_left = 10
+	_buy_btn_hover_style.content_margin_top = 6
+	_buy_btn_hover_style.content_margin_right = 10
+	_buy_btn_hover_style.content_margin_bottom = 6
 
-func _build_upgrade_cards() -> void:
-	if upgrades_container == null:
+	_sell_btn_norm_style = StyleBoxFlat.new()
+	_sell_btn_norm_style.bg_color = Color(0.349, 0.231, 0.059, 1.0)
+	_sell_btn_norm_style.border_width_left = 1
+	_sell_btn_norm_style.border_width_top = 1
+	_sell_btn_norm_style.border_width_right = 1
+	_sell_btn_norm_style.border_width_bottom = 1
+	_sell_btn_norm_style.border_color = Color(0.984, 0.749, 0.141, 1.0)
+	_sell_btn_norm_style.corner_radius_top_left = 6
+	_sell_btn_norm_style.corner_radius_top_right = 6
+	_sell_btn_norm_style.corner_radius_bottom_right = 6
+	_sell_btn_norm_style.corner_radius_bottom_left = 6
+	_sell_btn_norm_style.content_margin_left = 10
+	_sell_btn_norm_style.content_margin_top = 6
+	_sell_btn_norm_style.content_margin_right = 10
+	_sell_btn_norm_style.content_margin_bottom = 6
+
+	_sell_btn_hover_style = StyleBoxFlat.new()
+	_sell_btn_hover_style.bg_color = Color(0.490, 0.325, 0.086, 1.0)
+	_sell_btn_hover_style.border_width_left = 1
+	_sell_btn_hover_style.border_width_top = 1
+	_sell_btn_hover_style.border_width_right = 1
+	_sell_btn_hover_style.border_width_bottom = 1
+	_sell_btn_hover_style.border_color = Color(0.992, 0.851, 0.322, 1.0)
+	_sell_btn_hover_style.corner_radius_top_left = 6
+	_sell_btn_hover_style.corner_radius_top_right = 6
+	_sell_btn_hover_style.corner_radius_bottom_right = 6
+	_sell_btn_hover_style.corner_radius_bottom_left = 6
+	_sell_btn_hover_style.content_margin_left = 10
+	_sell_btn_hover_style.content_margin_top = 6
+	_sell_btn_hover_style.content_margin_right = 10
+	_sell_btn_hover_style.content_margin_bottom = 6
+
+
+func _build_rare_resource_chips() -> void:
+	if rare_resources_bar == null:
 		return
-		
-	for child in upgrades_container.get_children():
+	for child: Node in rare_resources_bar.get_children():
 		child.queue_free()
-	_upgrade_card_views.clear()
-	
-	for up in GameManager.upgrades:
-		var card = PanelContainer.new()
-		card.add_theme_stylebox_override("panel", card_stylebox)
-		
-		var hbox = HBoxContainer.new()
+	_rare_labels_by_id.clear()
+
+	for def: ResourceDef in GameManager.resource_definitions:
+		if def.id == "matter" or def.id == "anti_matter" or def.id == "credits":
+			continue
+		var lbl: Label = Label.new()
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", def.color)
+		lbl.text = "%s: 0" % def.short_label
+		lbl.visible = false
+		rare_resources_bar.add_child(lbl)
+		_rare_labels_by_id[def.id] = lbl
+
+
+func _build_infra_cards() -> void:
+	if infra_container == null:
+		return
+	for child: Node in infra_container.get_children():
+		child.queue_free()
+	_infra_card_views.clear()
+
+	for def: InfraData in GameManager.infra_definitions:
+		var card: PanelContainer = PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _card_stylebox)
+
+		var hbox: HBoxContainer = HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 12)
 		card.add_child(hbox)
-		
-		var info_vbox = VBoxContainer.new()
+
+		var info_vbox: VBoxContainer = VBoxContainer.new()
 		info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info_vbox.add_theme_constant_override("separation", 3)
 		hbox.add_child(info_vbox)
-		
-		var title = Label.new()
-		title.text = up.name
+
+		var title: Label = Label.new()
+		title.text = def.name
 		title.add_theme_font_size_override("font_size", 16)
-		title.add_theme_color_override("font_color", Color(0.95, 0.95, 0.98, 1))
+		title.add_theme_color_override("font_color", def.accent_color)
 		info_vbox.add_child(title)
-		
-		var desc = Label.new()
-		desc.text = up.description
+
+		var desc: Label = Label.new()
+		desc.text = def.description
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.add_theme_font_size_override("font_size", 12)
-		desc.add_theme_color_override("font_color", Color(0.55, 0.6, 0.7, 1))
+		desc.add_theme_color_override("font_color", Color(0.70, 0.78, 0.90, 1.0))
 		info_vbox.add_child(desc)
-		
-		var owned = Label.new()
-		owned.text = "Owned: %d" % up.count
-		owned.add_theme_font_size_override("font_size", 13)
-		owned.add_theme_color_override("font_color", Color(0.3, 0.8, 0.95, 1))
-		info_vbox.add_child(owned)
-		
-		var buy_btn = Button.new()
-		buy_btn.custom_minimum_size = Vector2(130, 42)
+
+		var active_lbl: Label = Label.new()
+		active_lbl.text = "Active: 0 | HP: %d" % def.max_hp
+		active_lbl.add_theme_font_size_override("font_size", 13)
+		active_lbl.add_theme_color_override("font_color", Color(0.29, 0.87, 0.50, 1.0))
+		info_vbox.add_child(active_lbl)
+
+		var buy_btn: Button = Button.new()
+		buy_btn.custom_minimum_size = Vector2(150.0, 48.0)
 		buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		buy_btn.focus_mode = Control.FOCUS_ALL
-		buy_btn.add_theme_font_size_override("font_size", 14)
-		buy_btn.add_theme_color_override("font_color", Color(0.85, 1, 0.9, 1))
-		buy_btn.add_theme_stylebox_override("normal", buy_btn_norm_style)
-		buy_btn.add_theme_stylebox_override("hover", buy_btn_hover_style)
-		buy_btn.text = "Buy (%s)" % _format_number(up.get_current_cost())
-		
-		var target_up = up
-		buy_btn.pressed.connect(func(): _on_upgrade_buy_pressed(target_up))
+		buy_btn.add_theme_font_size_override("font_size", 13)
+		buy_btn.add_theme_stylebox_override("normal", _buy_btn_norm_style)
+		buy_btn.add_theme_stylebox_override("hover", _buy_btn_hover_style)
+		var target_id: String = def.id
+		buy_btn.pressed.connect(func() -> void: _on_buy_infra_pressed(target_id))
 		hbox.add_child(buy_btn)
-		
-		upgrades_container.add_child(card)
-		_upgrade_card_views[up.id] = {
-			"owned_label": owned,
+
+		infra_container.add_child(card)
+		_infra_card_views[def.id] = {
+			"active_label": active_lbl,
 			"buy_button": buy_btn,
-			"upgrade": up
+			"def": def,
 		}
+
+
+func _build_market_rows() -> void:
+	if market_container == null:
+		return
+	for child: Node in market_container.get_children():
+		child.queue_free()
+	_market_row_views.clear()
+
+	for def: ResourceDef in GameManager.resource_definitions:
+		if def.sell_value <= 0.0:
+			continue
+		var card: PanelContainer = PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _card_stylebox)
+
+		var hbox: HBoxContainer = HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 10)
+		card.add_child(hbox)
+
+		var info_vbox: VBoxContainer = VBoxContainer.new()
+		info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_vbox.add_theme_constant_override("separation", 2)
+		hbox.add_child(info_vbox)
+
+		var title: Label = Label.new()
+		title.text = "%s (%s)" % [def.display_name, def.short_label]
+		title.add_theme_font_size_override("font_size", 15)
+		title.add_theme_color_override("font_color", def.color)
+		info_vbox.add_child(title)
+
+		var stats: Label = Label.new()
+		stats.text = "Owned: 0 | Rate: %s CR each" % NumberFormatter.format(def.sell_value)
+		stats.add_theme_font_size_override("font_size", 12)
+		stats.add_theme_color_override("font_color", Color(0.75, 0.82, 0.92, 1.0))
+		info_vbox.add_child(stats)
+
+		var sell_25_btn: Button = Button.new()
+		sell_25_btn.custom_minimum_size = Vector2(90.0, 44.0)
+		sell_25_btn.text = "Sell 25%"
+		sell_25_btn.add_theme_font_size_override("font_size", 12)
+		sell_25_btn.add_theme_stylebox_override("normal", _sell_btn_norm_style)
+		sell_25_btn.add_theme_stylebox_override("hover", _sell_btn_hover_style)
+		var res_id: String = def.id
+		sell_25_btn.pressed.connect(func() -> void: _on_sell_fraction_pressed(res_id, 0.25))
+		hbox.add_child(sell_25_btn)
+
+		var sell_all_btn: Button = Button.new()
+		sell_all_btn.custom_minimum_size = Vector2(90.0, 44.0)
+		sell_all_btn.text = "Sell All"
+		sell_all_btn.add_theme_font_size_override("font_size", 12)
+		sell_all_btn.add_theme_stylebox_override("normal", _sell_btn_norm_style)
+		sell_all_btn.add_theme_stylebox_override("hover", _sell_btn_hover_style)
+		sell_all_btn.pressed.connect(func() -> void: _on_sell_fraction_pressed(res_id, 1.0))
+		hbox.add_child(sell_all_btn)
+
+		market_container.add_child(card)
+		_market_row_views[def.id] = {
+			"card": card,
+			"stats_label": stats,
+			"sell_25_button": sell_25_btn,
+			"sell_all_button": sell_all_btn,
+			"def": def,
+		}
+
+
+func _refresh_all_ui() -> void:
+	_refresh_resources_ui()
+	_refresh_tech_tree_ui()
+	_refresh_infra_ui()
+	_refresh_market_ui()
+
+
+func _refresh_resources_ui() -> void:
+	var matter_val: float = GameManager.get_resource("matter")
+	var am_val: float = GameManager.get_resource("anti_matter")
+	var credits_val: float = GameManager.get_resource("credits")
+
+	matter_label.text = "Matter: %s" % NumberFormatter.format(matter_val)
+	anti_matter_label.text = "AM: %s" % NumberFormatter.format(am_val)
+	credits_label.text = "CR: %s" % NumberFormatter.format(credits_val)
+
+	var total_cps: float = GameManager.get_total_cps()
+	if total_cps > 0.0:
+		cps_label.text = "(+%s/s)" % NumberFormatter.format(total_cps)
+		cps_label.visible = true
+	else:
+		cps_label.visible = false
+
+	var any_rare_visible: bool = false
+	for res_id: Variant in _rare_labels_by_id.keys():
+		var id_str: String = str(res_id)
+		var lbl: Label = _rare_labels_by_id[id_str] as Label
+		var def: ResourceDef = GameManager.get_resource_definition(id_str)
+		if lbl == null or def == null:
+			continue
+		var unlocked: bool = GameManager.is_resource_unlocked(id_str)
+		lbl.visible = unlocked
+		if unlocked:
+			any_rare_visible = true
+			lbl.text = "%s: %s" % [def.short_label, NumberFormatter.format(GameManager.get_resource(id_str))]
+	if rare_resources_bar != null:
+		rare_resources_bar.visible = any_rare_visible
+
+
+func _refresh_tech_tree_ui() -> void:
+	if tech_stats_label != null:
+		var cp: float = GameManager.get_click_power()
+		var crit_pct: float = GameManager.get_crit_chance() * 100.0
+		var crit_dmg: float = GameManager.get_crit_damage()
+		var am_pct: float = GameManager.get_anti_matter_chance() * 100.0
+		tech_stats_label.text = "Power: %.2f | Crit: %.0f%% (x%.2f) | AM: %.4f%% | Auto: %s/s" % [
+			cp,
+			crit_pct,
+			crit_dmg,
+			am_pct,
+			NumberFormatter.format(GameManager.get_total_cps()),
+		]
+
+	if tech_tree_view != null:
+		tech_tree_view.refresh()
+		_update_tech_inspector(tech_tree_view.selected_node)
+
+
+func _update_tech_inspector(node: TechNode) -> void:
+	if node == null:
+		return
+	var unlockable: bool = GameManager.is_tech_unlockable(node)
+	var tier_name: String = TechNode.get_color_tier(node.level, unlockable).to_upper()
+	tech_selected_name.text = "%s (Lv %d — %s)" % [node.name, node.level, tier_name]
+	tech_selected_desc.text = node.description
+
+	if node.id == "guaranteed_crit":
+		var gc_info: Dictionary = GameManager.get_guaranteed_crit_info()
+		var per_click: int = int(gc_info["guaranteed_per_click"])
+		var interval: int = int(gc_info["interval"])
+		if node.level <= 0:
+			tech_selected_desc.text = "%s (Inactive)" % node.description
+		elif interval > 0:
+			tech_selected_desc.text = "%s [Base: %dx/click, +1x every %d clicks]" % [node.description, per_click, interval]
+		else:
+			tech_selected_desc.text = "%s [Base: %dx guaranteed every click]" % [node.description, per_click]
+
+	if node.parent_ids.is_empty():
+		tech_selected_req.text = "Root Node — Always Unlockable"
+		tech_selected_req.add_theme_color_override("font_color", Color(0.29, 0.87, 0.50, 1.0))
+	elif unlockable:
+		tech_selected_req.text = "Requirements Met — Ready to Upgrade"
+		tech_selected_req.add_theme_color_override("font_color", Color(0.13, 0.83, 0.93, 1.0))
+	else:
+		var missing_parts: Array[String] = []
+		for pid: String in node.parent_ids:
+			var p_node: TechNode = GameManager.get_tech_node(pid)
+			var req_lvl: int = node.get_required_level_for_parent(pid)
+			var p_name: String = p_node.name if p_node != null else pid
+			var p_lvl: int = p_node.level if p_node != null else 0
+			missing_parts.append("%s Lv %d/%d" % [p_name, p_lvl, req_lvl])
+		tech_selected_req.text = "Requires: " + ", ".join(missing_parts)
+		tech_selected_req.add_theme_color_override("font_color", Color(0.98, 0.65, 0.20, 1.0))
+
+	var cost_1: Dictionary = node.get_current_costs()
+	var cost_10: Dictionary = node.get_bulk_costs(10)
+	tech_selected_cost.text = "1x: %s | 10x: %s" % [
+		NumberFormatter.format_costs(cost_1, GameManager.resource_definitions_by_id),
+		NumberFormatter.format_costs(cost_10, GameManager.resource_definitions_by_id),
+	]
+	tech_buy_1_button.disabled = not GameManager.can_afford_tech(node, 1)
+	tech_buy_10_button.disabled = not GameManager.can_afford_tech(node, 10)
+
+
+func _refresh_infra_ui() -> void:
+	for infra_id: Variant in _infra_card_views.keys():
+		var id_str: String = str(infra_id)
+		var entry: Dictionary = _infra_card_views[id_str] as Dictionary
+		var def: InfraData = entry["def"] as InfraData
+		var active_lbl: Label = entry["active_label"] as Label
+		var buy_btn: Button = entry["buy_button"] as Button
+
+		var active_count: int = GameManager.get_active_infra_count(id_str)
+		var next_cost: Dictionary = GameManager.get_infra_cost(id_str)
+		active_lbl.text = "Active: %d | Unit HP: %d" % [active_count, def.max_hp]
+		buy_btn.text = "Deploy (%s)" % NumberFormatter.format_costs(next_cost, GameManager.resource_definitions_by_id)
+		buy_btn.disabled = not GameManager.can_afford_infra(id_str)
+
+
+func _refresh_market_ui() -> void:
+	for res_id: Variant in _market_row_views.keys():
+		var id_str: String = str(res_id)
+		var entry: Dictionary = _market_row_views[id_str] as Dictionary
+		var def: ResourceDef = entry["def"] as ResourceDef
+		var card: PanelContainer = entry["card"] as PanelContainer
+		var stats_lbl: Label = entry["stats_label"] as Label
+		var sell_25_btn: Button = entry["sell_25_button"] as Button
+		var sell_all_btn: Button = entry["sell_all_button"] as Button
+
+		var unlocked: bool = GameManager.is_resource_unlocked(id_str)
+		card.visible = unlocked
+		var owned: float = GameManager.get_resource(id_str)
+		stats_lbl.text = "Owned: %s | Rate: %s CR each" % [
+			NumberFormatter.format(owned),
+			NumberFormatter.format(def.sell_value),
+		]
+		var can_sell: bool = unlocked and owned > 0.0
+		sell_25_btn.disabled = not can_sell
+		sell_all_btn.disabled = not can_sell
+
 
 func _update_player_name(new_name: String) -> void:
 	player_name_label.text = "Player: %s" % new_name
 
-func _update_score(new_score: int) -> void:
-	score_label.text = "Clicks: %s" % _format_number(new_score)
-	_update_buy_buttons_affordability()
 
-func _update_clickers_ui() -> void:
-	var total_cps = clicker_source.get_total_cps() if clicker_source else GameManager.get_total_cps()
-	passive_rate_label.text = "Passive Income: %d clicks / sec" % total_cps
-	
-	if total_cps > 0:
-		cps_label.text = "(+%d/s)" % total_cps
-		cps_label.visible = true
-	else:
-		cps_label.visible = false
-		
-	_update_buy_buttons_affordability()
+func _on_resources_changed() -> void:
+	_refresh_resources_ui()
+	if tech_tree_panel.visible:
+		_refresh_tech_tree_ui()
+	if infra_panel.visible:
+		_refresh_infra_ui()
+	if market_panel.visible:
+		_refresh_market_ui()
 
-func _update_buy_buttons_affordability() -> void:
-	for up_id in _upgrade_card_views:
-		var entry = _upgrade_card_views[up_id]
-		var up: UpgradeSource = entry["upgrade"]
-		var owned_lbl: Label = entry["owned_label"]
-		var buy_btn: Button = entry["buy_button"]
-		
-		owned_lbl.text = "Owned: %d" % up.count
-		buy_btn.text = "Buy (%s)" % _format_number(up.get_current_cost())
-		buy_btn.disabled = not GameManager.can_afford_upgrade(up)
 
-func _on_upgrade_buy_pressed(up: UpgradeSource) -> void:
-	if GameManager.buy_upgrade(up):
-		_update_clickers_ui()
+func _on_tech_tree_changed() -> void:
+	_refresh_all_ui()
+
+
+func _on_infra_changed() -> void:
+	if infra_manager != null:
+		infra_manager.sync_from_game_manager()
+	_refresh_resources_ui()
+	_refresh_infra_ui()
+
+
+func _on_game_loaded() -> void:
+	if infra_manager != null:
+		infra_manager.clear_units()
+		infra_manager.sync_from_game_manager()
+	_refresh_all_ui()
+
+
+func _on_tech_node_selected(node: TechNode) -> void:
+	_update_tech_inspector(node)
+
+
+func _on_tech_node_quick_buy(node: TechNode) -> void:
+	if GameManager.buy_tech(node, 1):
+		_refresh_all_ui()
+
+
+func _on_tech_buy_1_pressed() -> void:
+	if tech_tree_view != null and tech_tree_view.selected_node != null:
+		if GameManager.buy_tech(tech_tree_view.selected_node, 1):
+			_refresh_all_ui()
+
+
+func _on_tech_buy_10_pressed() -> void:
+	if tech_tree_view != null and tech_tree_view.selected_node != null:
+		if GameManager.buy_tech(tech_tree_view.selected_node, 10):
+			_refresh_all_ui()
+
+
+func _on_buy_infra_pressed(infra_id: String) -> void:
+	if GameManager.buy_infra(infra_id):
+		_refresh_all_ui()
+
+
+func _on_sell_fraction_pressed(resource_id: String, fraction: float) -> void:
+	var owned: float = GameManager.get_resource(resource_id)
+	if owned <= 0.0:
+		return
+	var sell_amt: float = owned if fraction >= 0.999 else maxf(1.0, floor(owned * fraction))
+	sell_amt = minf(owned, sell_amt)
+	var earned: float = GameManager.sell_resource(resource_id, sell_amt)
+	if earned > 0.0:
+		_refresh_all_ui()
+
 
 func _on_save_button_pressed() -> void:
 	if GameManager.save_game():
 		_spawn_save_notification()
 
-func _spawn_save_notification() -> void:
-	var label = Label.new()
-	label.text = "💾 Game Saved!"
-	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", Color(0.35, 0.95, 0.65, 1.0))
-	label.add_theme_color_override("font_outline_color", Color(0.05, 0.15, 0.08, 0.9))
-	label.add_theme_constant_override("outline_size", 5)
-	
-	var save_pos = save_button.global_position
-	label.position = save_pos + Vector2(-20, 42)
-	
-	fx_container.add_child(label)
-	
-	var tween = create_tween().set_parallel(true)
-	tween.tween_property(label, "position:y", label.position.y + 25.0, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "modulate:a", 0.0, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.chain().tween_callback(label.queue_free)
 
-func _on_clickers_button_pressed() -> void:
-	clickers_panel.visible = true
+func _spawn_save_notification() -> void:
+	var save_pos: Vector2 = save_button.global_position
+	_spawn_floating_feedback("Game Saved!", save_pos + Vector2(20.0, 46.0), Color(0.35, 0.95, 0.65, 1.0))
+
+
+func _open_modal(panel: PanelContainer) -> void:
+	tech_tree_panel.visible = panel == tech_tree_panel
+	infra_panel.visible = panel == infra_panel
+	market_panel.visible = panel == market_panel
 	if enemy_spawner != null:
 		enemy_spawner.spawning_paused = true
-	_update_clickers_ui()
+	_refresh_all_ui()
 
-func _on_clickers_close_pressed() -> void:
-	clickers_panel.visible = false
+
+func _close_all_modals() -> void:
+	tech_tree_panel.visible = false
+	infra_panel.visible = false
+	market_panel.visible = false
 	if enemy_spawner != null:
 		enemy_spawner.spawning_paused = false
 
 
-func _on_enemy_stole_clicks(_enemy: Enemy, amount: int, center_pos: Vector2) -> void:
-	if amount <= 0 or fx_container == null:
+func _on_tech_tree_button_pressed() -> void:
+	_open_modal(tech_tree_panel)
+
+
+func _on_tech_tree_close_pressed() -> void:
+	_close_all_modals()
+
+
+func _on_infra_button_pressed() -> void:
+	_open_modal(infra_panel)
+
+
+func _on_infra_close_pressed() -> void:
+	_close_all_modals()
+
+
+func _on_market_button_pressed() -> void:
+	_open_modal(market_panel)
+
+
+func _on_market_close_pressed() -> void:
+	_close_all_modals()
+
+
+func _on_auto_miner_clicked(_unit: AutoMinerUnit, result: Dictionary, center_pos: Vector2) -> void:
+	if fx_container == null:
 		return
+	var fx_pos: Vector2 = center_pos + (infra_layer.position if infra_layer != null else Vector2.ZERO)
+	var gain: float = float(result.get("matter", 1.0))
+	_spawn_floating_feedback("+%s M" % NumberFormatter.format(gain), fx_pos, Color(0.13, 0.83, 0.93, 0.9))
+
+
+func _on_trader_returned(_unit: TraderUnit, credits_earned: float, center_pos: Vector2) -> void:
+	if fx_container == null or credits_earned <= 0.0:
+		return
+	var fx_pos: Vector2 = center_pos + (infra_layer.position if infra_layer != null else Vector2.ZERO)
+	_spawn_floating_feedback("+%s CR Trade!" % NumberFormatter.format(credits_earned), fx_pos, Color(0.98, 0.75, 0.14, 1.0))
+
+
+func _on_infra_unit_healed(_unit: InfraUnit, amount: int, center_pos: Vector2) -> void:
+	if fx_container == null or amount <= 0:
+		return
+	var fx_pos: Vector2 = center_pos + (infra_layer.position if infra_layer != null else Vector2.ZERO)
+	_spawn_floating_feedback("+%d HP" % amount, fx_pos, Color(0.29, 0.87, 0.50, 1.0))
+
+
+func _on_infra_unit_destroyed(unit: InfraUnit, center_pos: Vector2) -> void:
+	if fx_container == null:
+		return
+	var fx_pos: Vector2 = center_pos + (infra_layer.position if infra_layer != null else Vector2.ZERO)
+	var explosion: EnemyExplosion = EnemyExplosion.new()
+	fx_container.add_child(explosion)
+	var accent: Color = unit.infra_data.accent_color if unit != null and unit.infra_data != null else Color(0.96, 0.25, 0.37, 1.0)
+	explosion.play(fx_pos, 52.0, accent)
+	_spawn_floating_feedback("Infra Destroyed!", fx_pos, Color(0.96, 0.25, 0.37, 1.0))
+
+
+func _on_enemy_stole_resource(_enemy: Enemy, resource_id: String, amount: float, center_pos: Vector2) -> void:
+	if amount <= 0.0 or fx_container == null:
+		return
+	var def: ResourceDef = GameManager.get_resource_definition(resource_id)
+	var short_lbl: String = def.short_label if def != null else resource_id.to_upper()
 	var fx_pos: Vector2 = center_pos + (enemy_layer.position if enemy_layer != null else Vector2.ZERO)
-	_spawn_floating_feedback("-%d stolen!" % amount, fx_pos, Color(0.96, 0.25, 0.37, 1.0))
+	_spawn_floating_feedback("-%s %s stolen!" % [NumberFormatter.format(amount), short_lbl], fx_pos, Color(0.96, 0.25, 0.37, 1.0))
 
 
-func _on_enemy_destroyed(enemy: Enemy, bounty: int, returned_clicks: int, center_pos: Vector2) -> void:
+func _on_enemy_attacked_infra(_enemy: Enemy, _target_infra: InfraUnit, damage: int, center_pos: Vector2) -> void:
+	if damage <= 0 or fx_container == null:
+		return
+	var fx_pos: Vector2 = center_pos + (infra_layer.position if infra_layer != null else Vector2.ZERO)
+	_spawn_floating_feedback("-%d HP!" % damage, fx_pos, Color(0.98, 0.45, 0.25, 1.0))
+
+
+func _on_enemy_destroyed(
+	enemy: Enemy,
+	bounty_resource_id: String,
+	bounty: float,
+	returned_resource_id: String,
+	returned_amount: float,
+	center_pos: Vector2
+) -> void:
 	if explosion_player != null:
 		explosion_player.pitch_scale = randf_range(0.92, 1.08)
 		explosion_player.play()
@@ -287,11 +720,19 @@ func _on_enemy_destroyed(enemy: Enemy, bounty: int, returned_clicks: int, center
 		var radius: float = maxf(68.0, enemy.size.x * 0.65) if enemy != null else 72.0
 		explosion.play(fx_pos, radius, accent)
 
-		var total_gain: int = bounty + returned_clicks
-		var label_text: String = "+%d Bounty!" % bounty
+		var b_def: ResourceDef = GameManager.get_resource_definition(bounty_resource_id)
+		var b_lbl: String = b_def.short_label if b_def != null else "M"
+		var label_text: String = "+%s %s Bounty!" % [NumberFormatter.format(bounty), b_lbl]
 		var label_color: Color = Color(0.98, 0.75, 0.14, 1.0)
-		if returned_clicks > 0:
-			label_text = "+%d (+%d bounty, +%d returned)" % [total_gain, bounty, returned_clicks]
+		if returned_amount > 0.0:
+			var r_def: ResourceDef = GameManager.get_resource_definition(returned_resource_id)
+			var r_lbl: String = r_def.short_label if r_def != null else "M"
+			label_text = "+%s %s, +%s %s returned!" % [
+				NumberFormatter.format(bounty),
+				b_lbl,
+				NumberFormatter.format(returned_amount),
+				r_lbl,
+			]
 			label_color = Color(0.13, 0.83, 0.93, 1.0)
 		_spawn_floating_feedback(label_text, fx_pos, label_color)
 
@@ -302,7 +743,7 @@ func _spawn_floating_feedback(text: String, fx_pos: Vector2, text_color: Color) 
 	var label: Label = Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text
-	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_font_size_override("font_size", 18)
 	label.add_theme_color_override("font_color", text_color)
 	label.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.12, 0.95))
 	label.add_theme_constant_override("outline_size", 5)
@@ -314,17 +755,7 @@ func _spawn_floating_feedback(text: String, fx_pos: Vector2, text_color: Color) 
 	tween.tween_property(label, "modulate:a", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(label.queue_free)
 
+
 func _on_menu_button_pressed() -> void:
 	GameManager.save_game()
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
-
-func _format_number(n: int) -> String:
-	var s = str(n)
-	var res = ""
-	var count = 0
-	for i in range(s.length() - 1, -1, -1):
-		if count > 0 and count % 3 == 0:
-			res = "," + res
-		res = s[i] + res
-		count += 1
-	return res
