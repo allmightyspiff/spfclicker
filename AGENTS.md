@@ -124,3 +124,22 @@ After **any** edit to `.gd`, `.tscn`, `.gdshader`, `.tres`, or `data/*.json`:
    ./tests/run_tests.sh
    ```
 3. Never report Godot code changes as complete if `verify_project.sh` or `tests/run_tests.sh` reports any `SCRIPT ERROR`, `Parse Error`, `Compile Error`, `VERIFY_FAIL`, or `TEST_SUITE_FAILED`.
+
+---
+
+## 7. GitHub Issue-to-PR Workflow & Robot Identity (Automatic)
+
+### `allmightyspiff-robot` Git Identity & Token Rule
+- All agent git commits, pushes, GitHub issues, PRs, and PR comments **MUST** use the **`allmightyspiff-robot`** user (`allmightyspiff-robot@users.noreply.github.com`) and its `GITHUB_TOKEN` resolved by `gh_helper.py` (checking process env -> `~/.config/spf-clicker/github-robot.env` -> repository `.env`).
+- **Never** print, echo, read into chat, or stage `.env` or `GITHUB_TOKEN`.
+- **Never** modify global or local `git config user.name`, `user.email`, or `remote.origin.url` (preserve the human user's git config and SSH remote). Always commit and push via `gh_helper.py git-commit` and `gh_helper.py git-push` (or per-command `git -c user.name="allmightyspiff-robot" -c user.email="allmightyspiff-robot@users.noreply.github.com"`).
+
+### Automatic Issue-to-PR Workflow
+In every new conversation that modifies repository files, **automatically load and follow** the `github-issue-pr-workflow` skill (`.agents/plugins/spf-clicker-dev/skills/github-issue-pr-workflow/SKILL.md`):
+1. Open a new GitHub issue on `allmightyspiff/spfclicker` containing the user's prompt.
+2. Implement and verify changes while tracking only the exact files changed by the agent.
+3. Checkout a branch named `issues<N>` (e.g., `issues10` for issue `#10`).
+4. Stage and commit **only** agent-changed files via `gh_helper.py git-commit` (never `git add .` / `git commit -a`, never include unrelated user changes) with a commit message referencing `#<N>` and a 2–4 sentence max description.
+5. Push `issues<N>` via `gh_helper.py git-push`, open a PR with `"Fixes #<N>"` in the PR body and as a PR comment, and comment the results summary on `#<N>`.
+
+- **PR Review Requests**: When prompted to review an existing PR, **do not** create a new issue or branch—fetch the PR and post the review response directly in that existing PR as `allmightyspiff-robot`.
