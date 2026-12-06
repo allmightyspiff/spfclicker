@@ -119,5 +119,8 @@ After **any** edit to `.gd`, `.tscn`, `.gdshader`, `.tres`, or `data/*.json`:
    .agents/plugins/spf-clicker-dev/scripts/verify_project.sh
    ```
    (or pass specific changed `res://...` paths as arguments).
-2. Always run headless tests (`tests/test_*.tscn` or `tests/test_*.gd`) when modifying progression, save/load, or core gameplay logic.
-3. Never report Godot code changes as complete if `verify_project.sh` reports any `SCRIPT ERROR`, `Parse Error`, `Compile Error`, or `VERIFY_FAIL`.
+2. Always run the headless test suite after modifying progression, save/load, scenes, or core gameplay logic:
+   ```bash
+   ./tests/run_tests.sh
+   ```
+3. Never report Godot code changes as complete if `verify_project.sh` or `tests/run_tests.sh` reports any `SCRIPT ERROR`, `Parse Error`, `Compile Error`, `VERIFY_FAIL`, or `TEST_SUITE_FAILED`.
