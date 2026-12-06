@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "AGENT"]
+  pull_request:
+    branches: ["main", "AGENT"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    name: Static Checks (JSON, GDScript Tabs, Scene Refs)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate JSON files
+        run: |
+          python3 - <<'PYEOF'
+          import glob, json, sys
+          patterns = ["data/*.json", ".agents/plugins/spf-clicker-dev/*.json"]
+          files = sorted(f for p in patterns for f in glob.glob(p))
+          assert files, "No JSON files matched"
+          for path in files:
+              with open(path, "r", encoding="utf-8") as fh:
+                  json.load(fh)
+              print(f"JSON_OK: {path}")
+          PYEOF
+
+      - name: Check GDScript tab-only indentation
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, sys
+          bad = []
+          for folder in ("scripts", "tests"):
+              for path in sorted(pathlib.Path(folder).rglob("*.gd")):
+                  for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                      if line.startswith(" "):
+                          bad.append(f"{path}:{lineno}")
+          if bad:
+              print("ERROR: Space indentation found in GDScript:", *bad, sep="\n", file=sys.stderr)
+              sys.exit(1)
+          print("INDENT_OK: All .gd files in scripts/ and tests/ use tab indentation")
+          PYEOF
+
+      - name: Check .tscn format=3 and ext_resource paths
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, re, sys
+          ext_re = re.compile(r'\[ext_resource\b[^\]]*\bpath="(res://[^"]+)"')
+          bad = []
+          for folder in ("scenes", "tests"):
+              for path in sorted(pathlib.Path(folder).rglob("*.tscn")):
+                  text = path.read_text(encoding="utf-8")
+                  first_line = text.splitlines()[0] if text else ""
+                  if "format=3" not in first_line:
+                      bad.append(f"{path}: missing format=3 header")
+                  for match in ext_re.finditer(text):
+                      rel = match.group(1).removeprefix("res://")
+                      if not pathlib.Path(rel).exists():
+                          bad.append(f"{path}: missing ext_resource target {match.group(1)}")
+          if bad:
+              print("ERROR: Scene reference checks failed:", *bad, sep="\n", file=sys.stderr)
+              sys.exit(1)
+          print("TSCN_OK: All scenes use format=3 with valid ext_resource paths")
+          PYEOF
+
+  godot-verify-and-test:
+    name: Godot 4.7.2 Headless Verify & Test
+    runs-on: ubuntu-latest
+    needs: static-checks
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Godot 4.7.2
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+
+      - name: Cache imported Godot assets
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: godot-4.7.2-imported-${{ runner.os }}-${{ hashFiles('project.godot', 'textures/**', 'audio/**') }}
+          restore-keys: |
+            godot-4.7.2-imported-${{ runner.os }}-
+
+      - name: Warm up Godot resource & class cache
+        run: godot --headless --path . --import --quit
+
+      - name: Verify all GDScript, Scene, Shader, and JSON resources
+        run: ./.agents/plugins/spf-clicker-dev/scripts/verify_project.sh
+
+      - name: Run headless Godot unit & integration tests
+        env:
+          GODOT_DISABLE_LEAK_CHECKS: "1"
+        run: ./tests/run_tests.sh

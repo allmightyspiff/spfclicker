@@ -1,0 +1,16 @@
+{
+  "godot-headless-check": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/hook_check_gdscript.sh",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

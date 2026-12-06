@@ -2,6 +2,9 @@
 
 [ext_resource type="Script" uid="uid://dc7fhmudkltvl" path="res://scripts/game_scene.gd" id="1_gamescene"]
 [ext_resource type="AudioStream" path="res://audio/bong.tres" id="2_bong"]
+[ext_resource type="Texture2D" path="res://textures/black_hole.tres" id="3_blackhole"]
+[ext_resource type="Script" path="res://scripts/clicker_source.gd" id="4_clickersource"]
+[ext_resource type="Texture2D" path="res://textures/milky_way_bg.tres" id="5_milkyway"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
 content_margin_left = 24.0
@@ -198,14 +201,17 @@ bus = &"Master"
 
 [node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=1703447662]
 
-[node name="Background" type="ColorRect" parent="CanvasLayer" unique_id=163238356]
+[node name="Background" type="TextureRect" parent="CanvasLayer" unique_id=163238356]
+texture_filter = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.0627451, 0.0705882, 0.0980392, 1)
+texture = ExtResource("5_milkyway")
+expand_mode = 1
+stretch_mode = 6
 
 [node name="CenterGlow" type="ColorRect" parent="CanvasLayer" unique_id=182041400]
 anchors_preset = 8
@@ -220,7 +226,7 @@ offset_bottom = 220.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.862745, 0.14902, 0.211765, 0.05)
+color = Color(0.55, 0.2, 0.85, 0.08)
 
 [node name="TopBar" type="PanelContainer" parent="CanvasLayer" unique_id=791687485]
 anchors_preset = 10
@@ -310,17 +316,18 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="RedButton" type="Button" parent="CanvasLayer/ButtonCenterContainer" unique_id=307718883]
+[node name="RedButton" type="TextureButton" parent="CanvasLayer/ButtonCenterContainer" unique_id=307718883]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 220)
+texture_filter = 1
+custom_minimum_size = Vector2(260, 260)
 layout_mode = 2
+pivot_offset = Vector2(130, 130)
 focus_mode = 0
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 32
-theme_override_styles/normal = SubResource("StyleBoxFlat_redbtn_norm")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_redbtn_pressed")
-theme_override_styles/hover = SubResource("StyleBoxFlat_redbtn_hover")
-text = "CLICK!"
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("3_blackhole")
+ignore_texture_size = true
+stretch_mode = 5
+script = ExtResource("4_clickersource")
 
 [node name="FXContainer" type="Control" parent="CanvasLayer" unique_id=1463785284]
 unique_name_in_owner = true
@@ -384,96 +391,18 @@ horizontal_alignment = 1
 [node name="HSeparator" type="HSeparator" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox" unique_id=515969738]
 layout_mode = 2
 
-[node name="AutoClickerCard" type="PanelContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox" unique_id=43047479]
-layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_card_bg")
-
-[node name="HBox" type="HBoxContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/AutoClickerCard" unique_id=1208480911]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="InfoVBox" type="VBoxContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/AutoClickerCard/HBox" unique_id=1784820813]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 3
-
-[node name="Title" type="Label" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/AutoClickerCard/HBox/InfoVBox" unique_id=561978142]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 0.98, 1)
-theme_override_font_sizes/font_size = 16
-text = "Auto Clicker"
-
-[node name="Description" type="Label" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/AutoClickerCard/HBox/InfoVBox" unique_id=573799684]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.6, 0.7, 1)
-theme_override_font_sizes/font_size = 12
-text = "+1 click per second"
-
-[node name="AutoClickerOwnedLabel" type="Label" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/AutoClickerCard/HBox/InfoVBox" unique_id=477404874]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.3, 0.8, 0.95, 1)
-theme_override_font_sizes/font_size = 13
-text = "Owned: 0"
-
-[node name="AutoClickerBuyButton" type="Button" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/AutoClickerCard/HBox" unique_id=742682673]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(130, 42)
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.85, 1, 0.9, 1)
-theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBoxFlat_clickersbtn_norm")
-theme_override_styles/hover = SubResource("StyleBoxFlat_clickersbtn_hover")
-text = "Buy (100)"
-
-[node name="DoubleClickerCard" type="PanelContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox" unique_id=1246439671]
-layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_card_bg")
-
-[node name="HBox" type="HBoxContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/DoubleClickerCard" unique_id=749519305]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="InfoVBox" type="VBoxContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/DoubleClickerCard/HBox" unique_id=1396581439]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 3
-
-[node name="Title" type="Label" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/DoubleClickerCard/HBox/InfoVBox" unique_id=2128636909]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 0.98, 1)
-theme_override_font_sizes/font_size = 16
-text = "Double Clicker"
-
-[node name="Description" type="Label" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/DoubleClickerCard/HBox/InfoVBox" unique_id=1023387822]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.6, 0.7, 1)
-theme_override_font_sizes/font_size = 12
-text = "+2 clicks per second"
-
-[node name="DoubleClickerOwnedLabel" type="Label" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/DoubleClickerCard/HBox/InfoVBox" unique_id=2004367860]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.3, 0.8, 0.95, 1)
-theme_override_font_sizes/font_size = 13
-text = "Owned: 0"
-
-[node name="DoubleClickerBuyButton" type="Button" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/DoubleClickerCard/HBox" unique_id=1088945040]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(130, 42)
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.85, 1, 0.9, 1)
-theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBoxFlat_clickersbtn_norm")
-theme_override_styles/hover = SubResource("StyleBoxFlat_clickersbtn_hover")
-text = "Buy (200)"
-
-[node name="Spacer" type="Control" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox" unique_id=319092807]
-custom_minimum_size = Vector2(0, 8)
+[node name="UpgradesScroll" type="ScrollContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox" unique_id=1849102482]
+custom_minimum_size = Vector2(0, 240)
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="UpgradesContainer" type="VBoxContainer" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox/UpgradesScroll" unique_id=3918274619]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
 
 [node name="ClickersCloseButton" type="Button" parent="CanvasLayer/ClickersOverlay/ClickersPanel/Margin/VBox" unique_id=1522439033]
 unique_name_in_owner = true
