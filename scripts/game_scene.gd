@@ -2,6 +2,9 @@ extends Node2D
 
 const ClickerSource = preload("res://scripts/clicker_source.gd")
 const UpgradeSource = preload("res://scripts/upgrade_source.gd")
+const Enemy = preload("res://scripts/enemies/enemy.gd")
+const EnemySpawner = preload("res://scripts/enemies/enemy_spawner.gd")
+const EnemyExplosion = preload("res://scripts/enemies/enemy_explosion.gd")
 
 @onready var background_rect: TextureRect = $CanvasLayer/Background
 @onready var player_name_label: Label = %PlayerNameLabel
@@ -10,8 +13,11 @@ const UpgradeSource = preload("res://scripts/upgrade_source.gd")
 @onready var save_button: Button = %SaveButton
 @onready var menu_button: Button = %MenuButton
 @onready var clicker_source: TextureButton = %RedButton
+@onready var enemy_layer: Control = %EnemyLayer
+@onready var enemy_spawner: EnemySpawner = %EnemySpawner
 @onready var fx_container: Control = %FXContainer
 @onready var bong_player: AudioStreamPlayer = %BongPlayer
+@onready var explosion_player: AudioStreamPlayer = %ExplosionPlayer
 
 # Clickers UI
 @onready var clickers_button: Button = %ClickersButton
@@ -60,11 +66,31 @@ func _ready() -> void:
 	GameManager.score_changed.connect(_update_score)
 	GameManager.player_name_changed.connect(_update_player_name)
 	GameManager.clickers_changed.connect(_update_clickers_ui)
-	
+
+	if enemy_spawner != null:
+		enemy_spawner.enemy_layer = enemy_layer
+		enemy_spawner.black_hole_node = clicker_source
+		enemy_spawner.enemy_stole_clicks.connect(_on_enemy_stole_clicks)
+		enemy_spawner.enemy_destroyed.connect(_on_enemy_destroyed)
+
 	save_button.pressed.connect(_on_save_button_pressed)
 	menu_button.pressed.connect(_on_menu_button_pressed)
 	clickers_button.pressed.connect(_on_clickers_button_pressed)
 	clickers_close_button.pressed.connect(_on_clickers_close_pressed)
+
+
+func _exit_tree() -> void:
+	if GameManager.score_changed.is_connected(_update_score):
+		GameManager.score_changed.disconnect(_update_score)
+	if GameManager.player_name_changed.is_connected(_update_player_name):
+		GameManager.player_name_changed.disconnect(_update_player_name)
+	if GameManager.clickers_changed.is_connected(_update_clickers_ui):
+		GameManager.clickers_changed.disconnect(_update_clickers_ui)
+	if enemy_spawner != null:
+		if enemy_spawner.enemy_stole_clicks.is_connected(_on_enemy_stole_clicks):
+			enemy_spawner.enemy_stole_clicks.disconnect(_on_enemy_stole_clicks)
+		if enemy_spawner.enemy_destroyed.is_connected(_on_enemy_destroyed):
+			enemy_spawner.enemy_destroyed.disconnect(_on_enemy_destroyed)
 
 func _init_styles() -> void:
 	card_stylebox = StyleBoxFlat.new()
@@ -233,10 +259,62 @@ func _spawn_save_notification() -> void:
 
 func _on_clickers_button_pressed() -> void:
 	clickers_panel.visible = true
+	if enemy_spawner != null:
+		enemy_spawner.spawning_paused = true
 	_update_clickers_ui()
 
 func _on_clickers_close_pressed() -> void:
 	clickers_panel.visible = false
+	if enemy_spawner != null:
+		enemy_spawner.spawning_paused = false
+
+
+func _on_enemy_stole_clicks(_enemy: Enemy, amount: int, center_pos: Vector2) -> void:
+	if amount <= 0 or fx_container == null:
+		return
+	var fx_pos: Vector2 = center_pos + (enemy_layer.position if enemy_layer != null else Vector2.ZERO)
+	_spawn_floating_feedback("-%d stolen!" % amount, fx_pos, Color(0.96, 0.25, 0.37, 1.0))
+
+
+func _on_enemy_destroyed(enemy: Enemy, bounty: int, returned_clicks: int, center_pos: Vector2) -> void:
+	if explosion_player != null:
+		explosion_player.pitch_scale = randf_range(0.92, 1.08)
+		explosion_player.play()
+
+	if fx_container != null:
+		var fx_pos: Vector2 = center_pos + (enemy_layer.position if enemy_layer != null else Vector2.ZERO)
+		var explosion: EnemyExplosion = EnemyExplosion.new()
+		fx_container.add_child(explosion)
+		var accent: Color = enemy.enemy_data.accent_color if enemy != null and enemy.enemy_data != null else Color(1.0, 0.55, 0.15, 1.0)
+		var radius: float = maxf(68.0, enemy.size.x * 0.65) if enemy != null else 72.0
+		explosion.play(fx_pos, radius, accent)
+
+		var total_gain: int = bounty + returned_clicks
+		var label_text: String = "+%d Bounty!" % bounty
+		var label_color: Color = Color(0.98, 0.75, 0.14, 1.0)
+		if returned_clicks > 0:
+			label_text = "+%d (+%d bounty, +%d returned)" % [total_gain, bounty, returned_clicks]
+			label_color = Color(0.13, 0.83, 0.93, 1.0)
+		_spawn_floating_feedback(label_text, fx_pos, label_color)
+
+
+func _spawn_floating_feedback(text: String, fx_pos: Vector2, text_color: Color) -> void:
+	if fx_container == null:
+		return
+	var label: Label = Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.text = text
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_color", text_color)
+	label.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.12, 0.95))
+	label.add_theme_constant_override("outline_size", 5)
+	label.position = fx_pos - Vector2(60.0, 20.0)
+	fx_container.add_child(label)
+
+	var tween: Tween = create_tween().set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 55.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(label.queue_free)
 
 func _on_menu_button_pressed() -> void:
 	GameManager.save_game()

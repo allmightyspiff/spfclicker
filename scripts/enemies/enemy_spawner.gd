@@ -1,0 +1,174 @@
+class_name EnemySpawner
+extends Node
+## Spawns unlocked enemy ships from top/bottom edges once the player has amassed 100 clicks.
+
+signal enemy_spawned(enemy: Enemy)
+signal enemy_stole_clicks(enemy: Enemy, amount: int, center_pos: Vector2)
+signal enemy_destroyed(enemy: Enemy, bounty: int, returned_clicks: int, center_pos: Vector2)
+signal enemy_escaped(enemy: Enemy, stolen_clicks: int)
+
+const EnemyData = preload("res://scripts/enemies/enemy_data.gd")
+const EnemyScript = preload("res://scripts/enemies/enemy.gd")
+const PirateFrigateScript = preload("res://scripts/enemies/pirate_frigate.gd")
+const CorporateFrigateScript = preload("res://scripts/enemies/corporate_frigate.gd")
+const AlienSaucerScript = preload("res://scripts/enemies/alien_saucer.gd")
+
+@export var enemy_layer: Control
+@export var black_hole_node: Control
+@export var min_spawn_interval: float = 7.0
+@export var max_spawn_interval: float = 13.0
+@export var initial_spawn_delay: float = 2.5
+@export var max_concurrent_enemies: int = 3
+@export var steal_stop_radius: float = 85.0
+
+var spawning_paused: bool = false
+var active_enemies: Array[Enemy] = []
+
+var _spawn_timer: float = 0.0
+var _has_unlocked_yet: bool = false
+
+
+func _process(delta: float) -> void:
+	_prune_active_enemies()
+	if spawning_paused or enemy_layer == null:
+		return
+	if active_enemies.size() >= max_concurrent_enemies:
+		return
+
+	var eligible: Array[EnemyData] = get_eligible_enemy_defs()
+	if eligible.is_empty():
+		_has_unlocked_yet = false
+		return
+
+	if not _has_unlocked_yet:
+		_has_unlocked_yet = true
+		_spawn_timer = initial_spawn_delay
+
+	_spawn_timer -= delta
+	if _spawn_timer <= 0.0:
+		spawn_enemy()
+		_spawn_timer = randf_range(min_spawn_interval, max_spawn_interval)
+
+
+## Instantiates the concrete Enemy subclass for a given EnemyData id.
+static func create_enemy_instance(data: EnemyData) -> Enemy:
+	if data == null:
+		return EnemyScript.new()
+	match data.id:
+		"pirate_frigate":
+			return PirateFrigateScript.new()
+		"corporate_frigate":
+			return CorporateFrigateScript.new()
+		"alien_saucer":
+			return AlienSaucerScript.new()
+		_:
+			return EnemyScript.new()
+
+
+## Returns all enemy definitions unlocked for the player's current lifetime clicks.
+func get_eligible_enemy_defs() -> Array[EnemyData]:
+	return GameManager.get_unlocked_enemies()
+
+
+## Chooses a random enemy definition weighted by `spawn_weight`.
+func pick_random_enemy_def(defs: Array[EnemyData]) -> EnemyData:
+	if defs.is_empty():
+		return null
+	var total_weight: float = 0.0
+	for def: EnemyData in defs:
+		total_weight += maxf(0.01, def.spawn_weight)
+	var roll: float = randf_range(0.0, total_weight)
+	var acc: float = 0.0
+	for def: EnemyData in defs:
+		acc += maxf(0.01, def.spawn_weight)
+		if roll <= acc:
+			return def
+	return defs[defs.size() - 1]
+
+
+## Spawns an enemy ship on `enemy_layer` from top or bottom edge toward the black hole.
+func spawn_enemy(data: EnemyData = null, forced_edge: int = -1) -> Enemy:
+	if enemy_layer == null:
+		return null
+
+	var chosen: EnemyData = data
+	if chosen == null:
+		var eligible: Array[EnemyData] = get_eligible_enemy_defs()
+		chosen = pick_random_enemy_def(eligible)
+	if chosen == null:
+		return null
+
+	var playfield_size: Vector2 = enemy_layer.size
+	if playfield_size.x < 100.0 or playfield_size.y < 100.0:
+		playfield_size = Vector2(1080.0, 1920.0)
+
+	var bh_center: Vector2 = playfield_size * 0.5
+	if black_hole_node != null and black_hole_node.size.x > 0.0 and black_hole_node.size.y > 0.0:
+		bh_center = black_hole_node.get_global_rect().get_center() - enemy_layer.global_position
+
+	var edge: Enemy.SpawnEdge
+	if forced_edge == 0:
+		edge = EnemyScript.SpawnEdge.TOP
+	elif forced_edge == 1:
+		edge = EnemyScript.SpawnEdge.BOTTOM
+	else:
+		edge = EnemyScript.SpawnEdge.TOP if randi() % 2 == 0 else EnemyScript.SpawnEdge.BOTTOM
+
+	var margin: float = maxf(90.0, chosen.sprite_size * 0.6)
+	var max_x: float = maxf(margin, playfield_size.x - margin)
+	var spawn_x: float = randf_range(margin, max_x)
+	var edge_y: float = -chosen.sprite_size * 0.55 if edge == EnemyScript.SpawnEdge.TOP else playfield_size.y + chosen.sprite_size * 0.55
+	var spawn_pos: Vector2 = Vector2(spawn_x, edge_y)
+
+	var to_spawn: Vector2 = spawn_pos - bh_center
+	var approach_dir: Vector2 = to_spawn.normalized() if to_spawn.length_squared() > 0.001 else Vector2.UP
+	var target_pos: Vector2 = bh_center + approach_dir * steal_stop_radius
+
+	var exit_x: float = clampf(spawn_x + randf_range(-120.0, 120.0), margin, max_x)
+	var exit_pos: Vector2 = Vector2(exit_x, edge_y)
+
+	var enemy: Enemy = create_enemy_instance(chosen)
+	enemy.configure(chosen, edge, spawn_pos, target_pos, exit_pos, bh_center)
+	enemy.steal_attempted.connect(_on_enemy_steal_attempted)
+	enemy.destroyed.connect(_on_enemy_destroyed)
+	enemy.escaped.connect(_on_enemy_escaped)
+
+	enemy_layer.add_child(enemy)
+	active_enemies.append(enemy)
+	enemy_spawned.emit(enemy)
+	return enemy
+
+
+## Removes and frees all active enemies cleanly.
+func clear_enemies() -> void:
+	for enemy: Enemy in active_enemies:
+		if is_instance_valid(enemy):
+			if enemy.get_parent() != null:
+				enemy.get_parent().remove_child(enemy)
+			enemy.free()
+	active_enemies.clear()
+
+
+func _prune_active_enemies() -> void:
+	var kept: Array[Enemy] = []
+	for enemy: Enemy in active_enemies:
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
+			kept.append(enemy)
+	active_enemies = kept
+
+
+func _on_enemy_steal_attempted(enemy: Enemy, requested_amount: int) -> void:
+	var actual: int = GameManager.steal_clicks(requested_amount)
+	enemy.confirm_stolen_clicks(actual)
+	enemy_stole_clicks.emit(enemy, actual, enemy.get_center_position())
+
+
+func _on_enemy_destroyed(enemy: Enemy, bounty: int, returned_clicks: int, center_pos: Vector2) -> void:
+	active_enemies.erase(enemy)
+	GameManager.reward_enemy_destroyed(bounty, returned_clicks)
+	enemy_destroyed.emit(enemy, bounty, returned_clicks, center_pos)
+
+
+func _on_enemy_escaped(enemy: Enemy, stolen_clicks: int) -> void:
+	active_enemies.erase(enemy)
+	enemy_escaped.emit(enemy, stolen_clicks)
