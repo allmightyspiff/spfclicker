@@ -91,9 +91,7 @@ func test_game_scene_smoke() -> void:
 		fx_container.remove_child(child)
 		child.free()
 
-	var bong_player: AudioStreamPlayer = scene.get_node_or_null("%BongPlayer") as AudioStreamPlayer
-	if bong_player != null:
-		bong_player.stop()
+	assert_null(scene.get_node_or_null("%BongPlayer"), "BongPlayer should be removed from game_scene")
 
 	remove_child(scene)
 	scene.free()

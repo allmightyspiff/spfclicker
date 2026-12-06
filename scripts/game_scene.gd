@@ -16,7 +16,6 @@ const EnemyExplosion = preload("res://scripts/enemies/enemy_explosion.gd")
 @onready var enemy_layer: Control = %EnemyLayer
 @onready var enemy_spawner: EnemySpawner = %EnemySpawner
 @onready var fx_container: Control = %FXContainer
-@onready var bong_player: AudioStreamPlayer = %BongPlayer
 @onready var explosion_player: AudioStreamPlayer = %ExplosionPlayer
 
 # Clickers UI
@@ -49,7 +48,6 @@ func _ready() -> void:
 	
 	# Connect ClickerSource with GameManager upgrades
 	if clicker_source:
-		clicker_source.bong_player_node = bong_player
 		clicker_source.fx_container_node = fx_container
 		for up in GameManager.upgrades:
 			clicker_source.add_upgrade(up)

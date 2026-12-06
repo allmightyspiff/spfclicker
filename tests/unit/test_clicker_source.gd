@@ -54,6 +54,8 @@ func test_click_increments_score_emits_signal_and_spawns_fx() -> void:
 	var spawned: Node = _fx_container.get_child(_fx_container.get_child_count() - 1)
 	assert_true(spawned is Label, "spawned FX node is a Label")
 	assert_eq((spawned as Label).text, "+3")
+	assert_false(_clicker.has_method("play_click_sound"), "black hole should not have click sound method")
+	assert_false("bong_player_node" in _clicker, "black hole should not expose bong_player_node")
 
 
 ## Verifies add_upgrade() deduplication, get_upgrade(), get_total_cps(), and reset_upgrades().
