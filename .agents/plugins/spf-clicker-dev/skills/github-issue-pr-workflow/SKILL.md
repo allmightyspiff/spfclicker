@@ -75,18 +75,17 @@ Record the returned JSON `number` (`ISSUE_NUM`) and `url` (`ISSUE_URL`).
    ./tests/run_tests.sh
    ```
 
-### Step 4: Checkout Branch `issues<N>`
+### Step 4: Checkout Branch `issues<N>` from Updated `main`
 
-Create or switch to the branch named strictly `issues<ISSUE_NUM>` (for example, issue `#10` -> `issues10`):
+Always fetch/update `main` and use an updated `main` as the base of any new branch named strictly `issues<ISSUE_NUM>` (for example, issue `#10` -> `issues10`):
 
 ```bash
-git checkout -b "issues${ISSUE_NUM}"
+git fetch origin main
+git checkout -b "issues${ISSUE_NUM}" origin/main
 ```
 (If `issues<ISSUE_NUM>` already exists locally, run `git checkout "issues${ISSUE_NUM}"`.)
 
-Determine `BASE_BRANCH` for the PR:
-- Use `STARTING_BRANCH` if it exists on `origin` (`git show-ref --verify --quiet "refs/remotes/origin/${STARTING_BRANCH}"`).
-- Otherwise query `gh_helper.py default-branch` (fallback `main`).
+Always target `main` as the PR base branch (`BASE_BRANCH="main"`).
 
 ### Step 5: Scoped Commit as `allmightyspiff-robot` (Agent Files Only)
 
@@ -109,11 +108,11 @@ Refs #${ISSUE_NUM}" \
    ```bash
    python3 .agents/plugins/spf-clicker-dev/skills/github-issue-pr-workflow/scripts/gh_helper.py git-push "issues${ISSUE_NUM}"
    ```
-2. Open the pull request against `BASE_BRANCH`:
+2. Open the pull request against `main` (`--base main`):
    ```bash
    python3 .agents/plugins/spf-clicker-dev/skills/github-issue-pr-workflow/scripts/gh_helper.py pr-create \
      --head "issues${ISSUE_NUM}" \
-     --base "${BASE_BRANCH}" \
+     --base main \
      --title "<Short summary> (#${ISSUE_NUM})" \
      --body "<Brief 2-4 sentence summary>
 

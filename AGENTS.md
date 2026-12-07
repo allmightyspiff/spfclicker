@@ -136,10 +136,11 @@ After **any** edit to `.gd`, `.tscn`, `.gdshader`, `.tres`, or `data/*.json`:
 
 ### Automatic Issue-to-PR Workflow
 In every new conversation that modifies repository files, **automatically load and follow** the `github-issue-pr-workflow` skill (`.agents/plugins/spf-clicker-dev/skills/github-issue-pr-workflow/SKILL.md`):
+- **Always Base on Updated `main` & Target `main` for PRs**: Always fetch/update `main` (`origin/main`) and use an updated `main` as the base of any new branch, and **always** create pull requests against the `main` branch (`--base main`).
 1. Open a new GitHub issue on `allmightyspiff/spfclicker` containing the user's prompt.
 2. Implement and verify changes while tracking only the exact files changed by the agent.
-3. Checkout a branch named `issues<N>` (e.g., `issues10` for issue `#10`).
+3. Fetch/update `main` (`git fetch origin main`) and checkout a branch named `issues<N>` (e.g., `issues10` for issue `#10`) based on updated `main` (`origin/main`).
 4. Stage and commit **only** agent-changed files via `gh_helper.py git-commit` (never `git add .` / `git commit -a`, never include unrelated user changes) with a commit message referencing `#<N>` and a 2–4 sentence max description.
-5. Push `issues<N>` via `gh_helper.py git-push`, open a PR with `"Fixes #<N>"` in the PR body and as a PR comment, and comment the results summary on `#<N>`.
+5. Push `issues<N>` via `gh_helper.py git-push`, open a PR against `main` (`--base main`) with `"Fixes #<N>"` in the PR body and as a PR comment, and comment the results summary on `#<N>`.
 
 - **PR Review Requests**: When prompted to review an existing PR, **do not** create a new issue or branch—fetch the PR and post the review response directly in that existing PR as `allmightyspiff-robot`.
