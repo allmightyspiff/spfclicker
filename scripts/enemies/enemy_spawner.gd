@@ -29,7 +29,7 @@ const SiegeCorvetteScript = preload("res://scripts/enemies/siege_corvette.gd")
 @export var max_spawn_interval: float = 13.0
 @export var initial_spawn_delay: float = 2.5
 @export var max_concurrent_enemies: int = 3
-@export var steal_stop_radius: float = 85.0
+@export var steal_stop_radius: float = 65.0
 
 var spawning_paused: bool = false
 var active_enemies: Array[Enemy] = []
@@ -115,8 +115,18 @@ func spawn_enemy(data: EnemyData = null, forced_edge: int = -1) -> Enemy:
 		playfield_size = Vector2(1080.0, 1920.0)
 
 	var bh_center: Vector2 = playfield_size * 0.5
-	if black_hole_node != null and black_hole_node.size.x > 0.0 and black_hole_node.size.y > 0.0:
-		bh_center = black_hole_node.get_global_rect().get_center() - enemy_layer.global_position
+	if black_hole_node != null and black_hole_node.is_inside_tree() and enemy_layer.is_inside_tree():
+		if black_hole_node.size.x > 0.0 and black_hole_node.size.y > 0.0:
+			var parent_ctrl: Control = black_hole_node.get_parent() as Control
+			var layout_ready: bool = (
+				parent_ctrl == null
+				or parent_ctrl.size == Vector2.ZERO
+				or black_hole_node.position != Vector2.ZERO
+				or parent_ctrl.size.is_equal_approx(black_hole_node.size)
+			)
+			if layout_ready:
+				var world_center: Vector2 = black_hole_node.get_global_transform() * (black_hole_node.size * 0.5)
+				bh_center = enemy_layer.get_global_transform().affine_inverse() * world_center
 
 	var edge: Enemy.SpawnEdge
 	if forced_edge == 0:

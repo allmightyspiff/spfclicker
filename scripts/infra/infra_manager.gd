@@ -22,6 +22,16 @@ const TraderScript = preload("res://scripts/infra/trader_unit.gd")
 var active_units: Array[InfraUnit] = []
 
 
+func _process(_delta: float) -> void:
+	if active_units.is_empty():
+		return
+	_prune_units()
+	var live_size: Vector2 = _resolve_playfield_size()
+	var live_center: Vector2 = resolve_black_hole_center()
+	for u: InfraUnit in active_units:
+		u.update_anchor(live_center, live_size)
+
+
 ## Instantiates the concrete InfraUnit subclass for `data.id`.
 static func create_infra_instance(data: InfraData) -> InfraUnit:
 	if data == null:
@@ -35,6 +45,24 @@ static func create_infra_instance(data: InfraData) -> InfraUnit:
 			return TraderScript.new()
 		_:
 			return InfraUnitScript.new()
+
+
+## Computes the transform-invariant center of `black_hole_node` in `infra_layer` local coordinates.
+func resolve_black_hole_center() -> Vector2:
+	var playfield_size: Vector2 = _resolve_playfield_size()
+	if black_hole_node != null and infra_layer != null and black_hole_node.is_inside_tree() and infra_layer.is_inside_tree():
+		if black_hole_node.size.x > 0.0 and black_hole_node.size.y > 0.0:
+			var parent_ctrl: Control = black_hole_node.get_parent() as Control
+			var layout_ready: bool = (
+				parent_ctrl == null
+				or parent_ctrl.size == Vector2.ZERO
+				or black_hole_node.position != Vector2.ZERO
+				or parent_ctrl.size.is_equal_approx(black_hole_node.size)
+			)
+			if layout_ready:
+				var world_center: Vector2 = black_hole_node.get_global_transform() * (black_hole_node.size * 0.5)
+				return infra_layer.get_global_transform().affine_inverse() * world_center
+	return playfield_size * 0.5
 
 
 ## Synchronizes active spawned units with `GameManager.active_infra_counts`.
@@ -56,13 +84,8 @@ func spawn_unit(data: InfraData) -> InfraUnit:
 	if infra_layer == null or data == null:
 		return null
 
-	var playfield_size: Vector2 = infra_layer.size
-	if playfield_size.x < 100.0 or playfield_size.y < 100.0:
-		playfield_size = Vector2(1080.0, 1920.0)
-
-	var bh_center: Vector2 = playfield_size * 0.5
-	if black_hole_node != null and black_hole_node.size.x > 0.0 and black_hole_node.size.y > 0.0:
-		bh_center = black_hole_node.get_global_rect().get_center() - infra_layer.global_position
+	var playfield_size: Vector2 = _resolve_playfield_size()
+	var bh_center: Vector2 = resolve_black_hole_center()
 
 	var slot: int = get_active_count_for_id(data.id)
 	var unit: InfraUnit = create_infra_instance(data)
@@ -121,6 +144,12 @@ func clear_units() -> void:
 				unit.get_parent().remove_child(unit)
 			unit.free()
 	active_units.clear()
+
+
+func _resolve_playfield_size() -> Vector2:
+	if infra_layer != null and infra_layer.size.x >= 100.0 and infra_layer.size.y >= 100.0:
+		return infra_layer.size
+	return Vector2(1080.0, 1920.0)
 
 
 func _get_active_enemies() -> Array:

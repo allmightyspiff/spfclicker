@@ -103,6 +103,12 @@ func set_center_position(center: Vector2) -> void:
 	position = center - size * 0.5
 
 
+## Updates live black hole anchor and playfield bounds when layout or viewport changes.
+func update_anchor(p_bh_center: Vector2, p_playfield_size: Vector2) -> void:
+	black_hole_center = p_bh_center
+	playfield_size = p_playfield_size
+
+
 ## Restores up to `amount` HP. Returns the actual HP healed.
 func heal(amount: int) -> int:
 	if is_destroyed or amount <= 0:

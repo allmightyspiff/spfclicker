@@ -76,8 +76,8 @@ func _ready() -> void:
 	market_panel.visible = false
 
 	if background_rect and background_rect.texture == null:
-		if ResourceLoader.exists("res://textures/milky_way_bg.tres"):
-			background_rect.texture = load("res://textures/milky_way_bg.tres")
+		if ResourceLoader.exists("res://textures/milky_way_bg.png"):
+			background_rect.texture = load("res://textures/milky_way_bg.png") as Texture2D
 		elif FileAccess.file_exists("res://textures/milky_way_bg.png"):
 			var img: Image = Image.load_from_file("res://textures/milky_way_bg.png")
 			if img:

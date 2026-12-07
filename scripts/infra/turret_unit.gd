@@ -21,10 +21,21 @@ func configure(
 ) -> void:
 	super.configure(data, p_slot_index, p_bh_center, p_playfield_size)
 	_station_angle = float(p_slot_index) * 2.39996 + 0.5
-	var radius: float = infra_data.orbit_radius + float(p_slot_index % 2) * 28.0
-	set_center_position(black_hole_center + Vector2.from_angle(_station_angle) * radius)
+	_update_station_position()
 	_aim_angle = _station_angle
 	_fire_timer = 0.0
+
+
+func update_anchor(p_bh_center: Vector2, p_playfield_size: Vector2) -> void:
+	var changed: bool = not black_hole_center.is_equal_approx(p_bh_center)
+	super.update_anchor(p_bh_center, p_playfield_size)
+	if changed:
+		_update_station_position()
+
+
+func _update_station_position() -> void:
+	var radius: float = infra_data.orbit_radius + float(slot_index % 2) * 28.0
+	set_center_position(black_hole_center + Vector2.from_angle(_station_angle) * radius)
 
 
 func _process(delta: float) -> void:

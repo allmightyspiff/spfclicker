@@ -3,6 +3,7 @@ extends SpfTestCase
 
 const INFRA_JSON_PATH: String = "res://data/infrastructure.json"
 const InfraData = preload("res://scripts/infra/infra_data.gd")
+const InfraManager = preload("res://scripts/infra/infra_manager.gd")
 const InfraUnit = preload("res://scripts/infra/infra_unit.gd")
 const AutoMinerUnit = preload("res://scripts/infra/auto_miner.gd")
 const TurretUnit = preload("res://scripts/infra/turret_unit.gd")
@@ -167,3 +168,50 @@ func test_trader_patrol_sleep_and_credit_payout() -> void:
 	assert_eq(payouts.size(), 1, "Trader completed return trip")
 	assert_approx(payouts[0], 25.0, 0.001, "25 clicks worth of Credits awarded")
 	assert_approx(GameManager.get_resource("credits"), 25.0, 0.001)
+
+
+## Verifies AutoMiner stays strictly centered on a rotated/scaled black hole and uses HD ship TextureRect.
+func test_auto_miner_stays_centered_on_rotated_and_scaled_black_hole() -> void:
+	var bh_node: Control = Control.new()
+	bh_node.size = Vector2(130.0, 130.0)
+	bh_node.pivot_offset = Vector2(65.0, 65.0)
+	var true_center: Vector2 = Vector2(540.0, 918.0)
+	bh_node.position = true_center - Vector2(65.0, 65.0)
+	bh_node.rotation = 2.1
+	bh_node.scale = Vector2(0.88, 0.88)
+	_host.add_child(bh_node)
+
+	var mgr: InfraManager = InfraManager.new()
+	mgr.infra_layer = _host
+	mgr.black_hole_node = bh_node
+	_host.add_child(mgr)
+
+	var resolved: Vector2 = mgr.resolve_black_hole_center()
+	assert_approx(resolved.x, true_center.x, 0.5, "resolved X matches invariant black hole center")
+	assert_approx(resolved.y, true_center.y, 0.5, "resolved Y matches invariant black hole center")
+
+	var miner_def: InfraData = GameManager.get_infra_definition("auto_miner")
+	assert_not_null(miner_def)
+	var miner: AutoMinerUnit = mgr.spawn_unit(miner_def) as AutoMinerUnit
+	assert_not_null(miner)
+
+	# Verify HD cel-shaded TextureRect ship sprite
+	var ship_tex_rect: TextureRect = null
+	for child: Node in miner.get_children():
+		if child is TextureRect:
+			ship_tex_rect = child as TextureRect
+			break
+	assert_not_null(ship_tex_rect, "AutoMinerUnit creates TextureRect ship sprite")
+	assert_not_null(ship_tex_rect.texture, "AutoMinerUnit loads auto_miner.png texture")
+	assert_eq(ship_tex_rect.texture_filter, CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+
+	# Step across a full orbit while black hole rotates/bounces; orbit radius must stay invariant
+	for step_i: int in range(12):
+		bh_node.rotation += 0.45
+		bh_node.scale = Vector2(0.92, 0.92) if step_i % 2 == 0 else Vector2.ONE
+		mgr._process(0.5)
+		miner._process(0.5)
+		var dist: float = miner.get_center_position().distance_to(true_center)
+		assert_approx(dist, miner_def.orbit_radius, 0.5, "orbit radius invariant at step %d" % step_i)
+
+	mgr.clear_units()

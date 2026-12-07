@@ -10,11 +10,13 @@ var cost_multiplier: float = 1.5
 var max_hp: int = 50
 var heal_per_click: int = 10
 var action_interval: float = 1.0
-var orbit_radius: float = 180.0
+var orbit_radius: float = 135.0
 var orbit_speed: float = 0.9
 var patrol_speed: float = 145.0
 var sleep_duration: float = 10.0
 var credit_clicks_equivalent: float = 25.0
+var texture_path: String = ""
+var sprite_size: float = 58.0
 var accent_color: Color = Color(0.13, 0.83, 0.93, 1.0)
 
 
@@ -40,11 +42,13 @@ static func from_dict(data: Dictionary) -> InfraData:
 	item.max_hp = maxi(1, int(data.get("max_hp", 50)))
 	item.heal_per_click = maxi(1, int(data.get("heal_per_click", 10)))
 	item.action_interval = maxf(0.0, float(data.get("action_interval", 1.0)))
-	item.orbit_radius = maxf(80.0, float(data.get("orbit_radius", 180.0)))
+	item.orbit_radius = maxf(60.0, float(data.get("orbit_radius", 135.0)))
 	item.orbit_speed = float(data.get("orbit_speed", 0.9))
 	item.patrol_speed = maxf(0.0, float(data.get("patrol_speed", 145.0)))
 	item.sleep_duration = maxf(0.0, float(data.get("sleep_duration", 10.0)))
 	item.credit_clicks_equivalent = maxf(0.0, float(data.get("credit_clicks_equivalent", 25.0)))
+	item.texture_path = str(data.get("texture_path", ""))
+	item.sprite_size = maxf(24.0, float(data.get("sprite_size", 58.0)))
 	var col_str: String = str(data.get("accent_color", "#22D3EE"))
 	item.accent_color = Color.from_string(col_str, Color(0.13, 0.83, 0.93, 1.0))
 	return item
@@ -66,6 +70,8 @@ func to_dict() -> Dictionary:
 		"patrol_speed": patrol_speed,
 		"sleep_duration": sleep_duration,
 		"credit_clicks_equivalent": credit_clicks_equivalent,
+		"texture_path": texture_path,
+		"sprite_size": sprite_size,
 		"accent_color": "#" + accent_color.to_html(false),
 	}
 

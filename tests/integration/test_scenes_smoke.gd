@@ -68,6 +68,7 @@ func test_game_scene_smoke() -> void:
 	var cps_label: Label = scene.get_node_or_null("%CpsLabel") as Label
 	var player_label: Label = scene.get_node_or_null("%PlayerNameLabel") as Label
 	var clicker: ClickerSource = scene.get_node_or_null("%RedButton") as ClickerSource
+	var bg_rect: TextureRect = scene.get_node_or_null("CanvasLayer/Background") as TextureRect
 	var fx_container: Control = scene.get_node_or_null("%FXContainer") as Control
 	var infra_layer: Control = scene.get_node_or_null("%InfraLayer") as Control
 	var infra_manager: InfraManager = scene.get_node_or_null("%InfraManager") as InfraManager
@@ -82,6 +83,11 @@ func test_game_scene_smoke() -> void:
 	assert_not_null(cps_label)
 	assert_not_null(player_label)
 	assert_not_null(clicker)
+	assert_not_null(bg_rect)
+	assert_not_null(bg_rect.texture, "Background texture must load")
+	assert_not_null(clicker.texture_normal, "Black hole texture must load")
+	assert_eq(clicker.custom_minimum_size, Vector2(130.0, 130.0), "Black hole is 1/2 size (130x130)")
+	assert_eq(clicker.pivot_offset, Vector2(65.0, 65.0), "Black hole pivot centered at 65x65")
 	assert_not_null(fx_container)
 	assert_not_null(infra_layer)
 	assert_not_null(infra_manager)

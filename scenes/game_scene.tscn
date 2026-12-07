@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://dfhunhyg8lyb4"]
 
 [ext_resource type="Script" uid="uid://dc7fhmudkltvl" path="res://scripts/game_scene.gd" id="1_gamescene"]
-[ext_resource type="Texture2D" path="res://textures/black_hole.tres" id="3_blackhole"]
+[ext_resource type="Texture2D" path="res://textures/black_hole.png" id="3_blackhole"]
 [ext_resource type="Script" path="res://scripts/clicker_source.gd" id="4_clickersource"]
-[ext_resource type="Texture2D" path="res://textures/milky_way_bg.tres" id="5_milkyway"]
+[ext_resource type="Texture2D" path="res://textures/milky_way_bg.png" id="5_milkyway"]
 [ext_resource type="AudioStream" path="res://audio/explosion.wav" id="6_explosion"]
 [ext_resource type="Script" path="res://scripts/enemies/enemy_spawner.gd" id="7_spawner"]
 [ext_resource type="Script" path="res://scripts/infra/infra_manager.gd" id="8_inframanager"]
@@ -249,10 +249,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = -220.0
-offset_right = 220.0
-offset_bottom = 220.0
+offset_left = -110.0
+offset_top = -110.0
+offset_right = 110.0
+offset_bottom = 110.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -393,9 +393,9 @@ mouse_filter = 2
 [node name="RedButton" type="TextureButton" parent="CanvasLayer/ButtonCenterContainer" unique_id=307718883]
 unique_name_in_owner = true
 texture_filter = 4
-custom_minimum_size = Vector2(260, 260)
+custom_minimum_size = Vector2(130, 130)
 layout_mode = 2
-pivot_offset = Vector2(130, 130)
+pivot_offset = Vector2(65, 65)
 focus_mode = 0
 mouse_default_cursor_shape = 2
 texture_normal = ExtResource("3_blackhole")

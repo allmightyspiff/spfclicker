@@ -1,16 +1,17 @@
 class_name ClickerSource
 extends TextureButton
-## Primary black hole click target with HD mipmap filtering, bounce juice, and pooled floating FX.
+## Primary black hole click target with HD mipmap filtering, relativistic sway, bounce juice, and pooled floating FX.
 
 signal clicked(result: Dictionary)
 
 const NumberFormatter = preload("res://scripts/number_formatter.gd")
 const FX_POOL_SIZE: int = 24
+const BASE_TILT_RAD: float = -0.10
 
 @export var fx_container_node: Control
 
 var _button_tween: Tween
-var _base_rotation_speed: float = 0.75
+var _elapsed: float = 0.0
 var _extra_spin: float = 0.0
 var _fx_pool: Array[Label] = []
 var _fx_tweens: Dictionary = {}
@@ -18,8 +19,8 @@ var _fx_tweens: Dictionary = {}
 
 func _ready() -> void:
 	if texture_normal == null:
-		if ResourceLoader.exists("res://textures/black_hole.tres"):
-			texture_normal = load("res://textures/black_hole.tres")
+		if ResourceLoader.exists("res://textures/black_hole.png"):
+			texture_normal = load("res://textures/black_hole.png") as Texture2D
 		elif FileAccess.file_exists("res://textures/black_hole.png"):
 			var img: Image = Image.load_from_file("res://textures/black_hole.png")
 			if img:
@@ -39,12 +40,16 @@ func _ready() -> void:
 	if fx_container_node == null and has_node("%FXContainer"):
 		fx_container_node = get_node("%FXContainer")
 
+	rotation = BASE_TILT_RAD
 	button_down.connect(_on_button_down)
 
 
 func _process(delta: float) -> void:
-	rotation += (_base_rotation_speed + _extra_spin) * delta
-	_extra_spin = lerpf(_extra_spin, 0.0, delta * 3.5)
+	_elapsed += delta
+	_extra_spin = lerpf(_extra_spin, 0.0, clampf(delta * 4.5, 0.0, 1.0))
+	var harmonic_sway: float = sin(_elapsed * 1.4) * 0.04
+	var click_impulse_tilt: float = sin(_elapsed * 14.0) * minf(0.14, _extra_spin * 0.025)
+	rotation = BASE_TILT_RAD + harmonic_sway + click_impulse_tilt
 
 
 func _on_button_down() -> void:
@@ -153,7 +158,8 @@ func _resolve_fx_anchor(container: Control) -> Vector2:
 	var rect: Rect2 = container.get_rect()
 	if rect.size != Vector2.ZERO and Rect2(Vector2.ZERO, rect.size).has_point(mouse_pos):
 		return mouse_pos
-	return get_global_rect().get_center() - container.global_position
+	var world_center: Vector2 = get_global_transform() * (size * 0.5)
+	return container.get_global_transform().affine_inverse() * world_center
 
 
 func _ensure_fx_pool(container: Control) -> void:

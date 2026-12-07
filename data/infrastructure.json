@@ -10,11 +10,13 @@
     "max_hp": 50,
     "heal_per_click": 10,
     "action_interval": 1.0,
-    "orbit_radius": 180.0,
+    "orbit_radius": 135.0,
     "orbit_speed": 0.9,
     "patrol_speed": 0.0,
     "sleep_duration": 0.0,
     "credit_clicks_equivalent": 0.0,
+    "texture_path": "res://textures/infra/auto_miner.png",
+    "sprite_size": 58.0,
     "accent_color": "#22D3EE"
   },
   {
@@ -29,11 +31,13 @@
     "max_hp": 80,
     "heal_per_click": 12,
     "action_interval": 1.0,
-    "orbit_radius": 230.0,
+    "orbit_radius": 190.0,
     "orbit_speed": 0.0,
     "patrol_speed": 0.0,
     "sleep_duration": 0.0,
     "credit_clicks_equivalent": 0.0,
+    "texture_path": "",
+    "sprite_size": 52.0,
     "accent_color": "#38BDF8"
   },
   {
@@ -47,11 +51,13 @@
     "max_hp": 60,
     "heal_per_click": 10,
     "action_interval": 0.0,
-    "orbit_radius": 165.0,
+    "orbit_radius": 130.0,
     "orbit_speed": 0.0,
     "patrol_speed": 145.0,
     "sleep_duration": 10.0,
     "credit_clicks_equivalent": 25.0,
+    "texture_path": "",
+    "sprite_size": 52.0,
     "accent_color": "#FBBF24"
   }
 ]
