@@ -1,25 +1,35 @@
 class_name EnemySpawner
 extends Node
-## Spawns unlocked enemy ships from top/bottom edges once the player has amassed 100 clicks.
+## Spawns unlocked enemy ships from top/bottom edges once the player reaches unlock thresholds.
 
 signal enemy_spawned(enemy: Enemy)
-signal enemy_stole_clicks(enemy: Enemy, amount: int, center_pos: Vector2)
-signal enemy_destroyed(enemy: Enemy, bounty: int, returned_clicks: int, center_pos: Vector2)
-signal enemy_escaped(enemy: Enemy, stolen_clicks: int)
+signal enemy_stole_resource(enemy: Enemy, resource_id: String, amount: float, center_pos: Vector2)
+signal enemy_attacked_infra(enemy: Enemy, target_infra: InfraUnit, damage: int, center_pos: Vector2)
+signal enemy_destroyed(
+	enemy: Enemy,
+	bounty_resource_id: String,
+	bounty: float,
+	returned_resource_id: String,
+	returned_amount: float,
+	center_pos: Vector2
+)
+signal enemy_escaped(enemy: Enemy, stolen_resource_id: String, stolen_amount: float)
 
 const EnemyData = preload("res://scripts/enemies/enemy_data.gd")
 const EnemyScript = preload("res://scripts/enemies/enemy.gd")
 const PirateFrigateScript = preload("res://scripts/enemies/pirate_frigate.gd")
 const CorporateFrigateScript = preload("res://scripts/enemies/corporate_frigate.gd")
 const AlienSaucerScript = preload("res://scripts/enemies/alien_saucer.gd")
+const SiegeCorvetteScript = preload("res://scripts/enemies/siege_corvette.gd")
 
 @export var enemy_layer: Control
 @export var black_hole_node: Control
+@export var infra_manager: InfraManager
 @export var min_spawn_interval: float = 7.0
 @export var max_spawn_interval: float = 13.0
 @export var initial_spawn_delay: float = 2.5
 @export var max_concurrent_enemies: int = 3
-@export var steal_stop_radius: float = 85.0
+@export var steal_stop_radius: float = 65.0
 
 var spawning_paused: bool = false
 var active_enemies: Array[Enemy] = []
@@ -61,11 +71,13 @@ static func create_enemy_instance(data: EnemyData) -> Enemy:
 			return CorporateFrigateScript.new()
 		"alien_saucer":
 			return AlienSaucerScript.new()
+		"siege_corvette":
+			return SiegeCorvetteScript.new()
 		_:
 			return EnemyScript.new()
 
 
-## Returns all enemy definitions unlocked for the player's current lifetime clicks.
+## Returns all enemy definitions unlocked for the player's current lifetime Matter.
 func get_eligible_enemy_defs() -> Array[EnemyData]:
 	return GameManager.get_unlocked_enemies()
 
@@ -86,7 +98,7 @@ func pick_random_enemy_def(defs: Array[EnemyData]) -> EnemyData:
 	return defs[defs.size() - 1]
 
 
-## Spawns an enemy ship on `enemy_layer` from top or bottom edge toward the black hole.
+## Spawns an enemy ship on `enemy_layer` from top or bottom edge.
 func spawn_enemy(data: EnemyData = null, forced_edge: int = -1) -> Enemy:
 	if enemy_layer == null:
 		return null
@@ -103,8 +115,18 @@ func spawn_enemy(data: EnemyData = null, forced_edge: int = -1) -> Enemy:
 		playfield_size = Vector2(1080.0, 1920.0)
 
 	var bh_center: Vector2 = playfield_size * 0.5
-	if black_hole_node != null and black_hole_node.size.x > 0.0 and black_hole_node.size.y > 0.0:
-		bh_center = black_hole_node.get_global_rect().get_center() - enemy_layer.global_position
+	if black_hole_node != null and black_hole_node.is_inside_tree() and enemy_layer.is_inside_tree():
+		if black_hole_node.size.x > 0.0 and black_hole_node.size.y > 0.0:
+			var parent_ctrl: Control = black_hole_node.get_parent() as Control
+			var layout_ready: bool = (
+				parent_ctrl == null
+				or parent_ctrl.size == Vector2.ZERO
+				or black_hole_node.position != Vector2.ZERO
+				or parent_ctrl.size.is_equal_approx(black_hole_node.size)
+			)
+			if layout_ready:
+				var world_center: Vector2 = black_hole_node.get_global_transform() * (black_hole_node.size * 0.5)
+				bh_center = enemy_layer.get_global_transform().affine_inverse() * world_center
 
 	var edge: Enemy.SpawnEdge
 	if forced_edge == 0:
@@ -129,7 +151,14 @@ func spawn_enemy(data: EnemyData = null, forced_edge: int = -1) -> Enemy:
 
 	var enemy: Enemy = create_enemy_instance(chosen)
 	enemy.configure(chosen, edge, spawn_pos, target_pos, exit_pos, bh_center)
+
+	if chosen.can_target_infra and infra_manager != null:
+		var infra_target: InfraUnit = infra_manager.get_closest_unit(spawn_pos)
+		if infra_target != null:
+			enemy.target_infra = infra_target
+
 	enemy.steal_attempted.connect(_on_enemy_steal_attempted)
+	enemy.infra_attack_attempted.connect(_on_enemy_infra_attack_attempted)
 	enemy.destroyed.connect(_on_enemy_destroyed)
 	enemy.escaped.connect(_on_enemy_escaped)
 
@@ -157,18 +186,33 @@ func _prune_active_enemies() -> void:
 	active_enemies = kept
 
 
-func _on_enemy_steal_attempted(enemy: Enemy, requested_amount: int) -> void:
-	var actual: int = GameManager.steal_clicks(requested_amount)
-	enemy.confirm_stolen_clicks(actual)
-	enemy_stole_clicks.emit(enemy, actual, enemy.get_center_position())
+func _on_enemy_steal_attempted(enemy: Enemy, requested_amount: float) -> void:
+	var res: Dictionary = GameManager.steal_resource(enemy.enemy_data.steal_resource_priority, requested_amount)
+	var res_id: String = str(res.get("resource_id", "matter"))
+	var actual: float = float(res.get("amount", 0.0))
+	enemy.confirm_stolen_resource(res_id, actual)
+	enemy_stole_resource.emit(enemy, res_id, actual, enemy.get_center_position())
 
 
-func _on_enemy_destroyed(enemy: Enemy, bounty: int, returned_clicks: int, center_pos: Vector2) -> void:
+func _on_enemy_infra_attack_attempted(enemy: Enemy, target_unit: InfraUnit, dmg: int) -> void:
+	if target_unit != null and is_instance_valid(target_unit) and not target_unit.is_destroyed:
+		target_unit.take_damage(dmg)
+		enemy_attacked_infra.emit(enemy, target_unit, dmg, target_unit.get_center_position())
+
+
+func _on_enemy_destroyed(
+	enemy: Enemy,
+	bounty_resource_id: String,
+	bounty: float,
+	returned_resource_id: String,
+	returned_amount: float,
+	center_pos: Vector2
+) -> void:
 	active_enemies.erase(enemy)
-	GameManager.reward_enemy_destroyed(bounty, returned_clicks)
-	enemy_destroyed.emit(enemy, bounty, returned_clicks, center_pos)
+	GameManager.reward_enemy_destroyed(bounty_resource_id, bounty, returned_resource_id, returned_amount)
+	enemy_destroyed.emit(enemy, bounty_resource_id, bounty, returned_resource_id, returned_amount, center_pos)
 
 
-func _on_enemy_escaped(enemy: Enemy, stolen_clicks: int) -> void:
+func _on_enemy_escaped(enemy: Enemy, stolen_resource_id: String, stolen_amount: float) -> void:
 	active_enemies.erase(enemy)
-	enemy_escaped.emit(enemy, stolen_clicks)
+	enemy_escaped.emit(enemy, stolen_resource_id, stolen_amount)

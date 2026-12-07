@@ -1,0 +1,208 @@
+[
+  {
+    "id": "click_power",
+    "name": "Click Power",
+    "description": "Improves Click Power by +1% (+0.01) per upgrade.",
+    "tier": 0,
+    "column": 0.0,
+    "parent_ids": [],
+    "required_parent_upgrades": 0,
+    "base_costs": {
+      "matter": 50.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "click_power",
+    "effect_per_level": 0.01,
+    "effect_resource_id": ""
+  },
+  {
+    "id": "anti_matter_capture",
+    "name": "Anti Matter Capture",
+    "description": "Increases Anti Matter drop chance per click by +0.0001 per upgrade.",
+    "tier": 1,
+    "column": -1.2,
+    "parent_ids": [
+      "click_power"
+    ],
+    "required_parent_upgrades": 1,
+    "base_costs": {
+      "matter": 150.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "anti_matter_chance",
+    "effect_per_level": 0.0001,
+    "effect_resource_id": "anti_matter"
+  },
+  {
+    "id": "auto_click",
+    "name": "Auto Click",
+    "description": "Adds +1 automatic click per second per upgrade.",
+    "tier": 1,
+    "column": 0.0,
+    "parent_ids": [
+      "click_power"
+    ],
+    "required_parent_upgrades": 1,
+    "base_costs": {
+      "matter": 100.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "auto_click",
+    "effect_per_level": 1.0,
+    "effect_resource_id": ""
+  },
+  {
+    "id": "critical_click",
+    "name": "Critical Click",
+    "description": "Adds +1% Critical Click chance per upgrade. Supports multi-crit above 100%.",
+    "tier": 1,
+    "column": 1.2,
+    "parent_ids": [
+      "click_power"
+    ],
+    "required_parent_upgrades": 1,
+    "base_costs": {
+      "matter": 125.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "crit_chance",
+    "effect_per_level": 0.01,
+    "effect_resource_id": ""
+  },
+  {
+    "id": "unlock_exotic_matter",
+    "name": "Exotic Matter",
+    "description": "Unlocks Exotic Matter drops on clicks and boosts drop rate by +0.002 per upgrade.",
+    "tier": 2,
+    "column": -1.5,
+    "parent_ids": [
+      "anti_matter_capture"
+    ],
+    "required_parent_upgrades": 3,
+    "base_costs": {
+      "matter": 600.0,
+      "credits": 150.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "unlock_resource",
+    "effect_per_level": 0.002,
+    "effect_resource_id": "exotic_matter"
+  },
+  {
+    "id": "unlock_mundane_matter",
+    "name": "Mundane Matter",
+    "description": "Unlocks Mundane Matter drops on clicks and boosts drop rate by +0.004 per upgrade.",
+    "tier": 2,
+    "column": -0.5,
+    "parent_ids": [
+      "auto_click"
+    ],
+    "required_parent_upgrades": 2,
+    "base_costs": {
+      "matter": 350.0,
+      "credits": 75.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "unlock_resource",
+    "effect_per_level": 0.004,
+    "effect_resource_id": "mundane_matter"
+  },
+  {
+    "id": "critical_damage",
+    "name": "Critical Damage",
+    "description": "Increases Critical Hit Damage multiplier by +0.01 per upgrade.",
+    "tier": 2,
+    "column": 0.65,
+    "parent_ids": [
+      "critical_click"
+    ],
+    "required_parent_upgrades": 1,
+    "base_costs": {
+      "matter": 250.0,
+      "credits": 50.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "crit_damage",
+    "effect_per_level": 0.01,
+    "effect_resource_id": ""
+  },
+  {
+    "id": "guaranteed_crit",
+    "name": "Guaranteed Crit",
+    "description": "Lowers clicks needed for a guaranteed crit (starts at 1000). Over 1000 grants guaranteed multi-crits.",
+    "tier": 2,
+    "column": 1.65,
+    "parent_ids": [
+      "critical_click"
+    ],
+    "required_parent_upgrades": 1,
+    "base_costs": {
+      "matter": 300.0,
+      "credits": 75.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "guaranteed_crit",
+    "effect_per_level": 1.0,
+    "effect_resource_id": ""
+  },
+  {
+    "id": "unlock_plasma",
+    "name": "Plasma",
+    "description": "Unlocks Plasma drops on clicks and boosts drop rate by +0.002 per upgrade.",
+    "tier": 3,
+    "column": 0.7,
+    "parent_ids": [
+      "auto_click",
+      "critical_click"
+    ],
+    "required_parent_upgrades": 5,
+    "base_costs": {
+      "matter": 1500.0,
+      "credits": 400.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "unlock_resource",
+    "effect_per_level": 0.002,
+    "effect_resource_id": "plasma"
+  },
+  {
+    "id": "unlock_dark_matter",
+    "name": "Dark Matter",
+    "description": "Unlocks Dark Matter drops on clicks and boosts drop rate by +0.0015 per upgrade.",
+    "tier": 3,
+    "column": -0.9,
+    "parent_ids": [
+      "unlock_exotic_matter",
+      "unlock_mundane_matter"
+    ],
+    "required_parent_upgrades": 2,
+    "base_costs": {
+      "matter": 3000.0,
+      "credits": 1000.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "unlock_resource",
+    "effect_per_level": 0.0015,
+    "effect_resource_id": "dark_matter"
+  },
+  {
+    "id": "unlock_free_quarks",
+    "name": "Free Quarks",
+    "description": "Unlocks Free Quarks drops on clicks and boosts drop rate by +0.001 per upgrade.",
+    "tier": 4,
+    "column": 0.0,
+    "parent_ids": [
+      "unlock_dark_matter",
+      "unlock_plasma"
+    ],
+    "required_parent_upgrades": 3,
+    "base_costs": {
+      "matter": 8000.0,
+      "credits": 3000.0
+    },
+    "cost_multiplier": 1.15,
+    "effect_type": "unlock_resource",
+    "effect_per_level": 0.001,
+    "effect_resource_id": "free_quarks"
+  }
+]
