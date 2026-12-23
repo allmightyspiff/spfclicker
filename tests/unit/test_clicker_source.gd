@@ -57,10 +57,12 @@ func test_click_increments_matter_emits_signal_and_spawns_pooled_fx() -> void:
 
 	# Verify pooled FX labels in _fx_container
 	assert_eq(_fx_container.get_child_count(), ClickerSourceScript.FX_POOL_SIZE)
-	var visible_labels: Array[Label] = []
+	var visible_labels: Array[RichTextLabel] = []
 	for child: Node in _fx_container.get_children():
-		if child is Label and (child as Label).visible:
-			visible_labels.append(child as Label)
+		if child is RichTextLabel and (child as RichTextLabel).visible:
+			visible_labels.append(child as RichTextLabel)
 	assert_gte(float(visible_labels.size()), 1.0, "at least one pooled FX label visible")
-	assert_true(visible_labels[0].text.contains("+3 M"), "floating text shows Matter gain")
+	assert_true(visible_labels[0].text.contains("+3"), "floating text shows Matter gain amount")
+	assert_true(visible_labels[0].text.contains("matter_crate.png"), "floating text shows Matter crate icon")
+	assert_false(visible_labels[0].text.contains("+3 M"), "floating text must not abbreviate Matter as M")
 	assert_false(_clicker.has_method("play_click_sound"), "black hole should not have click sound method")

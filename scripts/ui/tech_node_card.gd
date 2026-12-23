@@ -17,7 +17,7 @@ var current_tier: String = "locked_gray"
 var _panel: PanelContainer
 var _name_label: Label
 var _level_label: Label
-var _cost_label: Label
+var _cost_label: RichTextLabel
 var _is_sparkly: bool = false
 var _sparkle_phase: float = 0.0
 
@@ -117,17 +117,17 @@ func refresh() -> void:
 
 	_name_label.text = tech_node.name
 	_level_label.text = "Lv %d" % tech_node.level
-	var cost_text: String = NumberFormatter.format_costs(tech_node.get_current_costs(), GameManager.resource_definitions_by_id)
-	_cost_label.text = cost_text if unlockable or tech_node.level > 0 else "Locked"
+	var cost_text: String = NumberFormatter.format_costs_bbcode(tech_node.get_current_costs(), GameManager.resource_definitions_by_id, 14)
+	_cost_label.text = "[center]%s[/center]" % cost_text if unlockable or tech_node.level > 0 else "[center]Locked[/center]"
 
 	if current_tier == "locked_gray":
 		_name_label.add_theme_color_override("font_color", Color(0.65, 0.70, 0.80, 1.0))
-		_cost_label.add_theme_color_override("font_color", Color(0.55, 0.60, 0.70, 1.0))
+		_cost_label.add_theme_color_override("default_color", Color(0.55, 0.60, 0.70, 1.0))
 	else:
 		_name_label.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0, 1.0))
 		var can_buy: bool = GameManager.can_afford_tech(tech_node, 1)
 		_cost_label.add_theme_color_override(
-			"font_color",
+			"default_color",
 			Color(0.98, 0.85, 0.35, 1.0) if can_buy else Color(0.85, 0.88, 0.94, 0.85)
 		)
 	queue_redraw()
@@ -159,10 +159,15 @@ func _build_ui() -> void:
 	_level_label.add_theme_color_override("font_color", Color(0.90, 0.96, 1.0, 0.95))
 	vbox.add_child(_level_label)
 
-	_cost_label = Label.new()
+	_cost_label = RichTextLabel.new()
+	_cost_label.bbcode_enabled = true
+	_cost_label.fit_content = true
+	_cost_label.scroll_active = false
+	_cost_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_cost_label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cost_label.add_theme_font_size_override("font_size", 12)
+	_cost_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cost_label.add_theme_font_size_override("normal_font_size", 12)
 	vbox.add_child(_cost_label)
 
 

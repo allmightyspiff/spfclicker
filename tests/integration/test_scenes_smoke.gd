@@ -62,6 +62,7 @@ func test_game_scene_smoke() -> void:
 	add_child(scene)
 	await get_tree().process_frame
 
+	var matter_icon: TextureRect = scene.get_node_or_null("%MatterIcon") as TextureRect
 	var matter_label: Label = scene.get_node_or_null("%MatterLabel") as Label
 	var credits_label: Label = scene.get_node_or_null("%CreditsLabel") as Label
 	var am_label: Label = scene.get_node_or_null("%AntiMatterLabel") as Label
@@ -79,11 +80,13 @@ func test_game_scene_smoke() -> void:
 	var planet_layer: Control = scene.get_node_or_null("%PlanetLayer") as Control
 	var planet_manager: Node = scene.get_node_or_null("%PlanetManager")
 	var fanfare_player: AudioStreamPlayer = scene.get_node_or_null("%FanfarePlayer") as AudioStreamPlayer
-	var upkeep_label: Label = scene.get_node_or_null("%UpkeepLabel") as Label
+	var upkeep_label: RichTextLabel = scene.get_node_or_null("%UpkeepLabel") as RichTextLabel
 	var projects_btn: Button = scene.get_node_or_null("%SpecialProjectsButton") as Button
 	var projects_panel: PanelContainer = scene.get_node_or_null("%SpecialProjectsPanel") as PanelContainer
 	var game_over_panel: PanelContainer = scene.get_node_or_null("%GameOverPanel") as PanelContainer
 
+	assert_not_null(matter_icon)
+	assert_not_null(matter_icon.texture, "Matter crate icon texture must load")
 	assert_not_null(matter_label)
 	assert_not_null(credits_label)
 	assert_not_null(am_label)
@@ -143,6 +146,12 @@ func test_game_scene_smoke() -> void:
 	scene.call("_on_special_projects_close_pressed")
 	assert_false(projects_panel.visible, "special projects panel closes")
 	assert_false(GameManager.upkeep_paused, "upkeep resumes when modal closes")
+
+	GameManager.set_resource("matter", 5000.0)
+	assert_true(GameManager.buy_next_planet_stage(), "buy Planet Seed to display upkeep")
+	assert_true(upkeep_label.visible, "upkeep label visible with active planet")
+	assert_true(upkeep_label.text.contains("matter_crate.png"), "upkeep label renders Matter crate icon")
+	assert_false(upkeep_label.text.contains("M/s"), "upkeep label must not abbreviate Matter as M")
 
 	GameManager.trigger_game_over("Test negative matter")
 	assert_true(game_over_panel.visible, "game over modal opens on game_over signal")

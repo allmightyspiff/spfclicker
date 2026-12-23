@@ -5,6 +5,7 @@ extends RefCounted
 var id: String = ""
 var display_name: String = ""
 var short_label: String = ""
+var icon_path: String = ""
 var description: String = ""
 var color: Color = Color(0.13, 0.83, 0.93, 1.0)
 var unlocked_by_default: bool = true
@@ -28,6 +29,7 @@ static func from_dict(data: Dictionary) -> ResourceDef:
 		str(data.get("short_label", ""))
 	)
 	item.description = str(data.get("description", ""))
+	item.icon_path = str(data.get("icon_path", ""))
 	var color_str: String = str(data.get("color", "#22D3EE"))
 	item.color = Color.from_string(color_str, Color(0.13, 0.83, 0.93, 1.0))
 	item.unlocked_by_default = bool(data.get("unlocked_by_default", true))
@@ -44,6 +46,7 @@ func to_dict() -> Dictionary:
 		"id": id,
 		"display_name": display_name,
 		"short_label": short_label,
+		"icon_path": icon_path,
 		"description": description,
 		"color": "#" + color.to_html(false),
 		"unlocked_by_default": unlocked_by_default,

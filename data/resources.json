@@ -2,7 +2,8 @@
   {
     "id": "matter",
     "display_name": "Matter",
-    "short_label": "M",
+    "short_label": "Matter",
+    "icon_path": "res://textures/icons/matter_crate.png",
     "description": "Primary baryonic matter harvested from clicking the black hole.",
     "color": "#22D3EE",
     "unlocked_by_default": true,

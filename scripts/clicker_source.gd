@@ -13,7 +13,7 @@ const BASE_TILT_RAD: float = -0.10
 var _button_tween: Tween
 var _elapsed: float = 0.0
 var _extra_spin: float = 0.0
-var _fx_pool: Array[Label] = []
+var _fx_pool: Array[RichTextLabel] = []
 var _fx_tweens: Dictionary = {}
 
 
@@ -78,9 +78,9 @@ func animate_bounce() -> void:
 	_button_tween.tween_property(self, "scale", Vector2(1.0, 1.0), 0.22)
 
 
-## Spawns a pooled floating text label at the pointer or black hole center.
+## Spawns a pooled floating BBCode text label at the pointer or black hole center.
 func spawn_floating_text(
-	text: String = "+1 M",
+	text: String = "",
 	text_color: Color = Color(0.13, 0.83, 0.93, 1.0),
 	font_size: int = 24,
 	offset: Vector2 = Vector2.ZERO
@@ -90,13 +90,13 @@ func spawn_floating_text(
 		return
 
 	_ensure_fx_pool(container)
-	var label: Label = _acquire_fx_label(container)
+	var label: RichTextLabel = _acquire_fx_label(container)
 	if label == null:
 		return
 
-	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", text_color)
+	label.text = text if not text.is_empty() else "+1 %s" % NumberFormatter.format_matter_icon(20)
+	label.add_theme_font_size_override("normal_font_size", font_size)
+	label.add_theme_color_override("default_color", text_color)
 	label.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
 	var base_pos: Vector2 = _resolve_fx_anchor(container)
@@ -123,16 +123,16 @@ func _spawn_click_feedback(result: Dictionary) -> void:
 	var crit_count: int = int(result.get("crit_count", 0))
 	var drops: Dictionary = result.get("drops", {}) as Dictionary
 
-	var main_text: String = "+%s M" % NumberFormatter.format(matter_gain)
+	var main_text: String = "+%s %s" % [NumberFormatter.format(matter_gain), NumberFormatter.format_matter_icon(20)]
 	var main_color: Color = Color(0.13, 0.83, 0.93, 1.0)
 	var main_size: int = 24
 
 	if crit_count == 1:
-		main_text = "CRIT! +%s M" % NumberFormatter.format(matter_gain)
+		main_text = "CRIT! +%s %s" % [NumberFormatter.format(matter_gain), NumberFormatter.format_matter_icon(22)]
 		main_color = Color(0.98, 0.75, 0.14, 1.0)
 		main_size = 28
 	elif crit_count > 1:
-		main_text = "CRIT x%d! +%s M" % [crit_count, NumberFormatter.format(matter_gain)]
+		main_text = "CRIT x%d! +%s %s" % [crit_count, NumberFormatter.format(matter_gain), NumberFormatter.format_matter_icon(24)]
 		main_color = Color(0.96, 0.25, 0.62, 1.0)
 		main_size = 30
 
@@ -163,30 +163,40 @@ func _resolve_fx_anchor(container: Control) -> Vector2:
 
 
 func _ensure_fx_pool(container: Control) -> void:
-	var valid_pool: Array[Label] = []
-	for lbl: Label in _fx_pool:
+	var valid_pool: Array[RichTextLabel] = []
+	for lbl: RichTextLabel in _fx_pool:
 		if is_instance_valid(lbl) and lbl.get_parent() == container:
 			valid_pool.append(lbl)
 	_fx_pool = valid_pool
 
 	while _fx_pool.size() < FX_POOL_SIZE:
-		var label: Label = Label.new()
+		var label: RichTextLabel = RichTextLabel.new()
+		label.bbcode_enabled = true
+		label.fit_content = true
+		label.scroll_active = false
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.visible = false
-		label.add_theme_font_size_override("font_size", 24)
+		label.add_theme_font_size_override("normal_font_size", 24)
 		label.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.12, 0.95))
 		label.add_theme_constant_override("outline_size", 5)
 		container.add_child(label)
 		_fx_pool.append(label)
 
 
-func _acquire_fx_label(container: Control) -> Label:
-	for lbl: Label in _fx_pool:
+func _acquire_fx_label(container: Control) -> RichTextLabel:
+	for lbl: RichTextLabel in _fx_pool:
 		if not lbl.visible:
 			return lbl
 	if not _fx_pool.is_empty():
 		return _fx_pool[0]
-	var fallback: Label = Label.new()
+	var fallback: RichTextLabel = RichTextLabel.new()
+	fallback.bbcode_enabled = true
+	fallback.fit_content = true
+	fallback.scroll_active = false
+	fallback.autowrap_mode = TextServer.AUTOWRAP_OFF
+	fallback.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(fallback)
 	_fx_pool.append(fallback)
