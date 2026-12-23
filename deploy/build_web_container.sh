@@ -39,6 +39,7 @@ if [[ "${SKIP_EXPORT}" == "false" ]]; then
     exit 1
   fi
   mkdir -p "${WEB_BUILD_DIR}"
+  godot --headless --path . --import --quit
   godot --headless --path . --export-release "Web" "${WEB_BUILD_DIR}/index.html"
 fi
 
@@ -49,10 +50,12 @@ fi
 
 CLI="${CONTAINER_CLI:-}"
 if [[ -z "${CLI}" ]]; then
-  if command -v docker >/dev/null 2>&1; then
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     CLI="docker"
   elif command -v podman >/dev/null 2>&1; then
     CLI="podman"
+  elif command -v docker >/dev/null 2>&1; then
+    CLI="docker"
   else
     echo "ERROR: Neither docker nor podman found on PATH." >&2
     exit 1
