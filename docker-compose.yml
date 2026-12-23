@@ -1,0 +1,11 @@
+services:
+  spf-clicker:
+    build: .
+    image: spf-clicker:latest
+    ports:
+      - "2088:2088"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx

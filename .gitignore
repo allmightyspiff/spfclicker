@@ -17,3 +17,6 @@ savegame.json
 .mono/
 data_*/
 mono_crash.*.json
+
+# Export build artifacts
+build/
