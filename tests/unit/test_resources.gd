@@ -49,6 +49,12 @@ func test_resources_json_schema_and_all_eight_resources() -> void:
 	for req_id: String in expected_ids:
 		assert_true(seen.has(req_id), "missing resource %s" % req_id)
 
+	var matter_def: ResourceDef = seen["matter"] as ResourceDef
+	assert_eq(matter_def.short_label, "Matter", "Matter must not be abbreviated as M")
+	assert_eq(matter_def.icon_path, "res://textures/icons/matter_crate.png", "Matter must specify crate icon path")
+	assert_true(ResourceLoader.exists(matter_def.icon_path), "matter_crate.png must exist")
+	assert_not_null(load(matter_def.icon_path) as Texture2D, "matter_crate.png must load as Texture2D")
+
 	var am_def: ResourceDef = seen["anti_matter"] as ResourceDef
 	assert_approx(am_def.base_drop_rate, 0.000001, 0.0000001, "Anti Matter initial drop rate 0.0001% = 0.000001")
 
@@ -70,8 +76,18 @@ func test_number_formatter() -> void:
 		{"matter": 250.0, "credits": 50.0},
 		GameManager.resource_definitions_by_id
 	)
-	assert_true(cost_str.contains("250 M"), "cost string shows Matter label")
+	assert_true(cost_str.contains("250 Matter"), "cost string shows full Matter label")
+	assert_false(cost_str.contains("250 M,"), "cost string must not abbreviate Matter as M")
 	assert_true(cost_str.contains("50 CR"), "cost string shows Credits label")
+
+	var bb_cost_str: String = NumberFormatter.format_costs_bbcode(
+		{"matter": 3000.0, "credits": 50.0},
+		GameManager.resource_definitions_by_id,
+		14
+	)
+	assert_true(bb_cost_str.contains("3.00K [img=14x14]res://textures/icons/matter_crate.png[/img]"), "BBCode cost renders Matter crate icon")
+	assert_false(bb_cost_str.contains("3.00K M"), "BBCode cost must not abbreviate Matter as M")
+	assert_true(bb_cost_str.contains("50 CR"), "BBCode cost keeps CR label")
 
 
 ## Verifies rare resources unlock via Tech Tree and selling resources generates Credits.

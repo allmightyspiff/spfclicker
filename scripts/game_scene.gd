@@ -18,12 +18,14 @@ const PlanetStageData = preload("res://scripts/projects/planet_stage_data.gd")
 const PlanetOrbitNode = preload("res://scripts/projects/planet_orbit_node.gd")
 const PlanetManager = preload("res://scripts/projects/planet_manager.gd")
 const PlanetFireworks = preload("res://scripts/projects/planet_fireworks.gd")
+const MATTER_CRATE_TEXTURE: Texture2D = preload("res://textures/icons/matter_crate.png")
 
 @onready var background_rect: TextureRect = $CanvasLayer/Background
 @onready var player_name_label: Label = %PlayerNameLabel
+@onready var matter_icon: TextureRect = %MatterIcon
 @onready var matter_label: Label = %MatterLabel
 @onready var cps_label: Label = %CpsLabel
-@onready var upkeep_label: Label = %UpkeepLabel
+@onready var upkeep_label: RichTextLabel = %UpkeepLabel
 @onready var anti_matter_label: Label = %AntiMatterLabel
 @onready var credits_label: Label = %CreditsLabel
 @onready var rare_resources_bar: HBoxContainer = %RareResourcesBar
@@ -53,7 +55,7 @@ const PlanetFireworks = preload("res://scripts/projects/planet_fireworks.gd")
 @onready var tech_selected_name: Label = %TechSelectedName
 @onready var tech_selected_desc: Label = %TechSelectedDesc
 @onready var tech_selected_req: Label = %TechSelectedReq
-@onready var tech_selected_cost: Label = %TechSelectedCost
+@onready var tech_selected_cost: RichTextLabel = %TechSelectedCost
 @onready var tech_buy_1_button: Button = %TechBuy1Button
 @onready var tech_buy_10_button: Button = %TechBuy10Button
 @onready var tech_tree_close_button: Button = %TechTreeCloseButton
@@ -70,7 +72,7 @@ const PlanetFireworks = preload("res://scripts/projects/planet_fireworks.gd")
 
 # Special Projects Modal
 @onready var special_projects_panel: PanelContainer = %SpecialProjectsPanel
-@onready var special_projects_summary_label: Label = %SpecialProjectsSummaryLabel
+@onready var special_projects_summary_label: RichTextLabel = %SpecialProjectsSummaryLabel
 @onready var special_projects_container: VBoxContainer = %SpecialProjectsContainer
 @onready var special_projects_close_button: Button = %SpecialProjectsCloseButton
 
@@ -94,6 +96,7 @@ var _market_row_views: Dictionary = {}
 var _planet_stage_views: Array[Dictionary] = []
 var _new_planet_row: PanelContainer = null
 var _new_planet_button: Button = null
+var _new_planet_button_label: RichTextLabel = null
 
 
 func _ready() -> void:
@@ -369,11 +372,11 @@ func _build_infra_cards() -> void:
 		info_vbox.add_child(active_lbl)
 
 		var buy_btn: Button = Button.new()
-		buy_btn.custom_minimum_size = Vector2(150.0, 48.0)
+		buy_btn.custom_minimum_size = Vector2(185.0, 48.0)
 		buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		buy_btn.add_theme_font_size_override("font_size", 13)
 		buy_btn.add_theme_stylebox_override("normal", _buy_btn_norm_style)
 		buy_btn.add_theme_stylebox_override("hover", _buy_btn_hover_style)
+		var buy_btn_lbl: RichTextLabel = _attach_bbcode_label_to_button(buy_btn, 13)
 		var target_id: String = def.id
 		buy_btn.pressed.connect(func() -> void: _on_buy_infra_pressed(target_id))
 		hbox.add_child(buy_btn)
@@ -382,6 +385,7 @@ func _build_infra_cards() -> void:
 		_infra_card_views[def.id] = {
 			"active_label": active_lbl,
 			"buy_button": buy_btn,
+			"buy_button_label": buy_btn_lbl,
 			"def": def,
 		}
 
@@ -408,11 +412,31 @@ func _build_market_rows() -> void:
 		info_vbox.add_theme_constant_override("separation", 2)
 		hbox.add_child(info_vbox)
 
-		var title: Label = Label.new()
-		title.text = "%s (%s)" % [def.display_name, def.short_label]
-		title.add_theme_font_size_override("font_size", 15)
-		title.add_theme_color_override("font_color", def.color)
-		info_vbox.add_child(title)
+		if not def.icon_path.is_empty():
+			var title_row: HBoxContainer = HBoxContainer.new()
+			title_row.add_theme_constant_override("separation", 6)
+			var icon_rect: TextureRect = TextureRect.new()
+			icon_rect.custom_minimum_size = Vector2(16.0, 16.0)
+			icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_rect.texture = load(def.icon_path) as Texture2D if ResourceLoader.exists(def.icon_path) else MATTER_CRATE_TEXTURE
+			title_row.add_child(icon_rect)
+
+			var title: Label = Label.new()
+			title.text = def.display_name
+			title.add_theme_font_size_override("font_size", 15)
+			title.add_theme_color_override("font_color", def.color)
+			title_row.add_child(title)
+			info_vbox.add_child(title_row)
+		else:
+			var title: Label = Label.new()
+			title.text = "%s (%s)" % [def.display_name, def.short_label]
+			title.add_theme_font_size_override("font_size", 15)
+			title.add_theme_color_override("font_color", def.color)
+			info_vbox.add_child(title)
 
 		var stats: Label = Label.new()
 		stats.text = "Owned: 0 | Rate: %s CR each" % NumberFormatter.format(def.sell_value)
@@ -457,6 +481,10 @@ func _build_special_project_cards() -> void:
 	_planet_stage_views.clear()
 	_new_planet_row = null
 	_new_planet_button = null
+	_new_planet_button_label = null
+
+	var matter_icon_sm: String = NumberFormatter.format_matter_icon(13)
+	var matter_icon_btn: String = NumberFormatter.format_matter_icon(14)
 
 	for def: PlanetStageData in GameManager.planet_stage_definitions:
 		var card: PanelContainer = PanelContainer.new()
@@ -484,32 +512,45 @@ func _build_special_project_cards() -> void:
 		desc.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90, 1.0))
 		info_vbox.add_child(desc)
 
-		var meta: Label = Label.new()
-		var upkeep_str: String = "%s M/s upkeep" % NumberFormatter.format(def.upkeep_delta) if def.stage == 1 else "+%s M/s upkeep" % NumberFormatter.format(def.upkeep_delta)
+		var meta: RichTextLabel = RichTextLabel.new()
+		meta.bbcode_enabled = true
+		meta.fit_content = true
+		meta.scroll_active = false
+		meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		meta.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		meta.add_theme_font_size_override("normal_font_size", 12)
+		meta.add_theme_color_override("default_color", Color(0.98, 0.62, 0.68, 0.95))
+		var upkeep_str: String = "%s %s/s upkeep" % [NumberFormatter.format(def.upkeep_delta), matter_icon_sm] if def.stage == 1 else "+%s %s/s upkeep" % [NumberFormatter.format(def.upkeep_delta), matter_icon_sm]
 		var cum_upkeep: float = GameManager.get_stage_cumulative_upkeep(def.stage)
-		meta.text = "Cost: %s M | %s (Total: %s M/s)" % [
+		meta.text = "Cost: %s %s | %s (Total: %s %s/s)" % [
 			NumberFormatter.format(def.cost_matter),
+			matter_icon_sm,
 			upkeep_str,
 			NumberFormatter.format(cum_upkeep),
+			matter_icon_sm,
 		]
-		meta.add_theme_font_size_override("font_size", 12)
-		meta.add_theme_color_override("font_color", Color(0.98, 0.62, 0.68, 0.95))
 		info_vbox.add_child(meta)
 
 		var status_label: Label = Label.new()
-		status_label.custom_minimum_size = Vector2(126.0, 42.0)
+		status_label.custom_minimum_size = Vector2(140.0, 42.0)
 		status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		status_label.add_theme_font_size_override("font_size", 13)
 		hbox.add_child(status_label)
 
 		var build_btn: Button = Button.new()
-		build_btn.custom_minimum_size = Vector2(126.0, 46.0)
+		build_btn.custom_minimum_size = Vector2(140.0, 46.0)
 		build_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		build_btn.text = "Build (%s M)" % NumberFormatter.format(def.cost_matter)
-		build_btn.add_theme_font_size_override("font_size", 13)
 		build_btn.add_theme_stylebox_override("normal", _buy_btn_norm_style)
 		build_btn.add_theme_stylebox_override("hover", _buy_btn_hover_style)
+		var build_btn_lbl: RichTextLabel = _attach_bbcode_label_to_button(build_btn, 13)
+		_set_button_bbcode(
+			build_btn,
+			build_btn_lbl,
+			"Build (%s %s)" % [NumberFormatter.format(def.cost_matter), matter_icon_btn],
+			true
+		)
 		build_btn.pressed.connect(_on_buy_planet_stage_pressed)
 		hbox.add_child(build_btn)
 
@@ -518,6 +559,7 @@ func _build_special_project_cards() -> void:
 			"card": card,
 			"status_label": status_label,
 			"build_button": build_btn,
+			"build_button_label": build_btn_lbl,
 			"def": def,
 		})
 
@@ -540,11 +582,16 @@ func _build_special_project_cards() -> void:
 		new_hbox.add_child(new_lbl)
 
 		_new_planet_button = Button.new()
-		_new_planet_button.custom_minimum_size = Vector2(180.0, 46.0)
-		_new_planet_button.text = "Start New Planet (%s M)" % NumberFormatter.format(seed_def.cost_matter)
-		_new_planet_button.add_theme_font_size_override("font_size", 12)
+		_new_planet_button.custom_minimum_size = Vector2(204.0, 46.0)
 		_new_planet_button.add_theme_stylebox_override("normal", _buy_btn_norm_style)
 		_new_planet_button.add_theme_stylebox_override("hover", _buy_btn_hover_style)
+		_new_planet_button_label = _attach_bbcode_label_to_button(_new_planet_button, 12)
+		_set_button_bbcode(
+			_new_planet_button,
+			_new_planet_button_label,
+			"Start New Planet (%s %s)" % [NumberFormatter.format(seed_def.cost_matter), matter_icon_btn],
+			true
+		)
 		_new_planet_button.pressed.connect(_on_buy_planet_stage_pressed)
 		new_hbox.add_child(_new_planet_button)
 
@@ -577,7 +624,7 @@ func _refresh_resources_ui() -> void:
 
 	var upkeep: float = GameManager.get_total_matter_upkeep()
 	if upkeep > 0.0:
-		upkeep_label.text = "(-%s M/s)" % NumberFormatter.format(upkeep)
+		upkeep_label.text = "(-%s %s/s)" % [NumberFormatter.format(upkeep), NumberFormatter.format_matter_icon(14)]
 		upkeep_label.visible = true
 	else:
 		upkeep_label.visible = false
@@ -662,9 +709,9 @@ func _update_tech_inspector(node: TechNode) -> void:
 
 	var cost_1: Dictionary = node.get_current_costs()
 	var cost_10: Dictionary = node.get_bulk_costs(10)
-	tech_selected_cost.text = "1x: %s | 10x: %s" % [
-		NumberFormatter.format_costs(cost_1, GameManager.resource_definitions_by_id),
-		NumberFormatter.format_costs(cost_10, GameManager.resource_definitions_by_id),
+	tech_selected_cost.text = "[center]1x: %s | 10x: %s[/center]" % [
+		NumberFormatter.format_costs_bbcode(cost_1, GameManager.resource_definitions_by_id, 14),
+		NumberFormatter.format_costs_bbcode(cost_10, GameManager.resource_definitions_by_id, 14),
 	]
 	tech_buy_1_button.disabled = not GameManager.can_afford_tech(node, 1)
 	tech_buy_10_button.disabled = not GameManager.can_afford_tech(node, 10)
@@ -677,12 +724,17 @@ func _refresh_infra_ui() -> void:
 		var def: InfraData = entry["def"] as InfraData
 		var active_lbl: Label = entry["active_label"] as Label
 		var buy_btn: Button = entry["buy_button"] as Button
+		var buy_btn_lbl: RichTextLabel = entry["buy_button_label"] as RichTextLabel
 
 		var active_count: int = GameManager.get_active_infra_count(id_str)
 		var next_cost: Dictionary = GameManager.get_infra_cost(id_str)
 		active_lbl.text = "Active: %d | Unit HP: %d" % [active_count, def.max_hp]
-		buy_btn.text = "Deploy (%s)" % NumberFormatter.format_costs(next_cost, GameManager.resource_definitions_by_id)
-		buy_btn.disabled = not GameManager.can_afford_infra(id_str)
+		_set_button_bbcode(
+			buy_btn,
+			buy_btn_lbl,
+			"Deploy (%s)" % NumberFormatter.format_costs_bbcode(next_cost, GameManager.resource_definitions_by_id, 14),
+			GameManager.can_afford_infra(id_str)
+		)
 
 
 func _refresh_market_ui() -> void:
@@ -712,21 +764,24 @@ func _refresh_special_projects_ui() -> void:
 		var completed: int = GameManager.get_completed_planet_count()
 		var total_upkeep: float = GameManager.get_total_matter_upkeep()
 		var planet_cps: float = GameManager.get_planet_click_rate()
-		special_projects_summary_label.text = "Completed Planets: %d | Planet CPS: +%s/s | Total Upkeep: -%s M/s (negative Matter loses!)" % [
+		special_projects_summary_label.text = "[center]Completed Planets: %d | Planet CPS: +%s/s | Total Upkeep: -%s %s/s (negative Matter loses!)[/center]" % [
 			completed,
 			NumberFormatter.format(planet_cps),
 			NumberFormatter.format(total_upkeep),
+			NumberFormatter.format_matter_icon(14),
 		]
 
 	var current_stage: int = GameManager.get_current_planet_stage()
 	var can_buy_next: bool = GameManager.can_afford_next_planet_stage()
 	var all_complete: bool = GameManager.is_latest_planet_completed()
+	var matter_icon_btn: String = NumberFormatter.format_matter_icon(14)
 
 	for entry: Dictionary in _planet_stage_views:
 		var def: PlanetStageData = entry["def"] as PlanetStageData
 		var card: PanelContainer = entry["card"] as PanelContainer
 		var status_lbl: Label = entry["status_label"] as Label
 		var build_btn: Button = entry["build_button"] as Button
+		var build_btn_lbl: RichTextLabel = entry["build_button_label"] as RichTextLabel
 
 		if def.stage <= current_stage:
 			card.add_theme_stylebox_override("panel", _card_done_stylebox)
@@ -738,8 +793,12 @@ func _refresh_special_projects_ui() -> void:
 			card.add_theme_stylebox_override("panel", _card_stylebox)
 			status_lbl.visible = false
 			build_btn.visible = true
-			build_btn.text = "Build (%s M)" % NumberFormatter.format(def.cost_matter)
-			build_btn.disabled = not can_buy_next
+			_set_button_bbcode(
+				build_btn,
+				build_btn_lbl,
+				"Build (%s %s)" % [NumberFormatter.format(def.cost_matter), matter_icon_btn],
+				can_buy_next
+			)
 		else:
 			card.add_theme_stylebox_override("panel", _card_stylebox)
 			status_lbl.visible = true
@@ -747,9 +806,16 @@ func _refresh_special_projects_ui() -> void:
 			status_lbl.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72, 1.0))
 			build_btn.visible = false
 
-	if _new_planet_row != null and _new_planet_button != null:
+	if _new_planet_row != null and _new_planet_button != null and _new_planet_button_label != null:
 		_new_planet_row.visible = all_complete
-		_new_planet_button.disabled = not can_buy_next
+		var seed_def: PlanetStageData = GameManager.get_planet_stage_definition(1)
+		var seed_cost: float = seed_def.cost_matter if seed_def != null else 3000.0
+		_set_button_bbcode(
+			_new_planet_button,
+			_new_planet_button_label,
+			"Start New Planet (%s %s)" % [NumberFormatter.format(seed_cost), matter_icon_btn],
+			can_buy_next
+		)
 
 
 func _update_player_name(new_name: String) -> void:
@@ -993,7 +1059,7 @@ func _on_auto_miner_clicked(_unit: AutoMinerUnit, result: Dictionary, center_pos
 		return
 	var fx_pos: Vector2 = center_pos + (infra_layer.position if infra_layer != null else Vector2.ZERO)
 	var gain: float = float(result.get("matter", 1.0))
-	_spawn_floating_feedback("+%s M" % NumberFormatter.format(gain), fx_pos, Color(0.13, 0.83, 0.93, 0.9))
+	_spawn_floating_feedback("+%s %s" % [NumberFormatter.format(gain), NumberFormatter.format_matter_icon(18)], fx_pos, Color(0.13, 0.83, 0.93, 0.9))
 
 
 func _on_trader_returned(_unit: TraderUnit, credits_earned: float, center_pos: Vector2) -> void:
@@ -1024,10 +1090,9 @@ func _on_infra_unit_destroyed(unit: InfraUnit, center_pos: Vector2) -> void:
 func _on_enemy_stole_resource(_enemy: Enemy, resource_id: String, amount: float, center_pos: Vector2) -> void:
 	if amount <= 0.0 or fx_container == null:
 		return
-	var def: ResourceDef = GameManager.get_resource_definition(resource_id)
-	var short_lbl: String = def.short_label if def != null else resource_id.to_upper()
+	var res_tag: String = NumberFormatter.format_resource_tag_bbcode(resource_id, GameManager.resource_definitions_by_id, 18)
 	var fx_pos: Vector2 = center_pos + (enemy_layer.position if enemy_layer != null else Vector2.ZERO)
-	_spawn_floating_feedback("-%s %s stolen!" % [NumberFormatter.format(amount), short_lbl], fx_pos, Color(0.96, 0.25, 0.37, 1.0))
+	_spawn_floating_feedback("-%s %s stolen!" % [NumberFormatter.format(amount), res_tag], fx_pos, Color(0.96, 0.25, 0.37, 1.0))
 
 
 func _on_enemy_attacked_infra(_enemy: Enemy, _target_infra: InfraUnit, damage: int, center_pos: Vector2) -> void:
@@ -1057,13 +1122,11 @@ func _on_enemy_destroyed(
 		var radius: float = maxf(68.0, enemy.size.x * 0.65) if enemy != null else 72.0
 		explosion.play(fx_pos, radius, accent)
 
-		var b_def: ResourceDef = GameManager.get_resource_definition(bounty_resource_id)
-		var b_lbl: String = b_def.short_label if b_def != null else "M"
+		var b_lbl: String = NumberFormatter.format_resource_tag_bbcode(bounty_resource_id, GameManager.resource_definitions_by_id, 18)
 		var label_text: String = "+%s %s Bounty!" % [NumberFormatter.format(bounty), b_lbl]
 		var label_color: Color = Color(0.98, 0.75, 0.14, 1.0)
 		if returned_amount > 0.0:
-			var r_def: ResourceDef = GameManager.get_resource_definition(returned_resource_id)
-			var r_lbl: String = r_def.short_label if r_def != null else "M"
+			var r_lbl: String = NumberFormatter.format_resource_tag_bbcode(returned_resource_id, GameManager.resource_definitions_by_id, 18)
 			label_text = "+%s %s, +%s %s returned!" % [
 				NumberFormatter.format(bounty),
 				b_lbl,
@@ -1077,11 +1140,16 @@ func _on_enemy_destroyed(
 func _spawn_floating_feedback(text: String, fx_pos: Vector2, text_color: Color) -> void:
 	if fx_container == null:
 		return
-	var label: Label = Label.new()
+	var label: RichTextLabel = RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.fit_content = true
+	label.scroll_active = false
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text
-	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", text_color)
+	label.add_theme_font_size_override("normal_font_size", 18)
+	label.add_theme_color_override("default_color", text_color)
 	label.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.12, 0.95))
 	label.add_theme_constant_override("outline_size", 5)
 	label.position = fx_pos - Vector2(60.0, 20.0)
@@ -1091,6 +1159,32 @@ func _spawn_floating_feedback(text: String, fx_pos: Vector2, text_color: Color) 
 	tween.tween_property(label, "position:y", label.position.y - 55.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(label.queue_free)
+
+
+func _attach_bbcode_label_to_button(btn: Button, font_size: int = 13) -> RichTextLabel:
+	btn.text = ""
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(center)
+
+	var rtl: RichTextLabel = RichTextLabel.new()
+	rtl.bbcode_enabled = true
+	rtl.fit_content = true
+	rtl.scroll_active = false
+	rtl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	rtl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rtl.add_theme_font_size_override("normal_font_size", font_size)
+	rtl.add_theme_color_override("default_color", Color(0.95, 0.98, 1.0, 1.0))
+	center.add_child(rtl)
+	return rtl
+
+
+func _set_button_bbcode(btn: Button, lbl: RichTextLabel, bbcode: String, enabled: bool) -> void:
+	btn.disabled = not enabled
+	lbl.text = bbcode
+	lbl.modulate.a = 1.0 if enabled else 0.52
 
 
 func _on_menu_button_pressed() -> void:
