@@ -156,6 +156,77 @@ The workflow requires `export_presets.cfg` with a preset named `Web` to be commi
 
 ---
 
+## Deploying as a Container (`spifdotcom`)
+
+SPF Clicker includes a lightweight, non-root Nginx container (`nginxinc/nginx-unprivileged:1.27-alpine`) that serves the pre-exported `build/web/` output directly under the fixed subpath **`/spf-clicker/`** on port **`2088`**.
+
+| Setting | Value |
+| --- | --- |
+| Base image | `nginxinc/nginx-unprivileged:1.27-alpine` |
+| Runtime user | UID `101` (non-root) |
+| Port | `2088` |
+| Served path | `/spf-clicker/` (`/spf-clicker` redirects `301` → `/spf-clicker/`) |
+| Healthchecks | `GET /healthz` and `GET /spf-clicker/healthz` → `200 ok` |
+| Build input | Pre-exported `build/web/` (no Godot required inside Docker) |
+
+### 1. Build and run locally
+
+Using the helper script (exports `build/web/` with Godot and builds the image with `docker` or `podman`):
+
+```bash
+./deploy/build_web_container.sh
+```
+
+Or if `build/web/` is already exported:
+
+```bash
+./deploy/build_web_container.sh --skip-export
+# or directly:
+docker build -t spf-clicker:latest .
+# or with Docker Compose:
+docker compose up --build
+```
+
+Then open <http://localhost:2088/spf-clicker/>.
+
+### 2. Integrating into `spifdotcom`
+
+Add the service to `spifdotcom`'s Compose stack (referencing either a locally built `spf-clicker:latest` image or a registry image built from your exported `build/web/` artifact):
+
+```yaml
+services:
+  spf-clicker:
+    image: spf-clicker:latest
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2088/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+```
+
+Because the container serves directly under `/spf-clicker/`, forward requests **without stripping the path prefix**. Example Nginx reverse-proxy snippet:
+
+```nginx
+location = /spf-clicker {
+    return 301 /spf-clicker/;
+}
+
+location /spf-clicker/ {
+    proxy_pass http://spf-clicker:2088;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+---
+
 ## License
 
 See [LICENSE](LICENSE).

@@ -1,0 +1,4 @@
+*
+!deploy/nginx.conf
+!build/web/
+!build/web/**
