@@ -1,0 +1,72 @@
+[
+  {
+    "id": "planet_seed",
+    "stage": 1,
+    "name": "Planet Seed",
+    "description": "Anchor a dense proto-planetary seed in a far orbit around the black hole.",
+    "cost_matter": 3000.0,
+    "upkeep_delta": 1.0,
+    "completed_cps": 0.0,
+    "accent_color": "#94A3B8"
+  },
+  {
+    "id": "core",
+    "stage": 2,
+    "name": "Core",
+    "description": "Ignite a molten iron-nickel core to stabilize planetary gravity.",
+    "cost_matter": 5000.0,
+    "upkeep_delta": 2.0,
+    "completed_cps": 0.0,
+    "accent_color": "#F97316"
+  },
+  {
+    "id": "plasma_shell",
+    "stage": 3,
+    "name": "Plasma Shell",
+    "description": "Surround the core with a glowing magnetohydrodynamic plasma mantle.",
+    "cost_matter": 8000.0,
+    "upkeep_delta": 3.0,
+    "completed_cps": 0.0,
+    "accent_color": "#E879F9"
+  },
+  {
+    "id": "crust",
+    "stage": 4,
+    "name": "Crust",
+    "description": "Quench the outer shell into a solid basalt crust carved with tectonic plates.",
+    "cost_matter": 10000.0,
+    "upkeep_delta": 4.0,
+    "completed_cps": 0.0,
+    "accent_color": "#CBD5E1"
+  },
+  {
+    "id": "water",
+    "stage": 5,
+    "name": "Water",
+    "description": "Condense deep global oceans across the cooled planetary basin.",
+    "cost_matter": 15000.0,
+    "upkeep_delta": 5.0,
+    "completed_cps": 0.0,
+    "accent_color": "#38BDF8"
+  },
+  {
+    "id": "atmosphere",
+    "stage": 6,
+    "name": "Atmosphere",
+    "description": "Envelope the world in a breathable sky with drifting cloud bands.",
+    "cost_matter": 20000.0,
+    "upkeep_delta": 6.0,
+    "completed_cps": 0.0,
+    "accent_color": "#22D3EE"
+  },
+  {
+    "id": "inhabitants",
+    "stage": 7,
+    "name": "Inhabitants",
+    "description": "Seed a thriving civilization. Completed planets generate 666 clicks/s!",
+    "cost_matter": 30000.0,
+    "upkeep_delta": 7.0,
+    "completed_cps": 666.0,
+    "accent_color": "#34D399"
+  }
+]
