@@ -76,6 +76,13 @@ func test_game_scene_smoke() -> void:
 	var tech_view: TechTreeView = scene.get_node_or_null("%TechTreeView") as TechTreeView
 	var infra_panel: PanelContainer = scene.get_node_or_null("%InfraPanel") as PanelContainer
 	var market_panel: PanelContainer = scene.get_node_or_null("%MarketPanel") as PanelContainer
+	var planet_layer: Control = scene.get_node_or_null("%PlanetLayer") as Control
+	var planet_manager: Node = scene.get_node_or_null("%PlanetManager")
+	var fanfare_player: AudioStreamPlayer = scene.get_node_or_null("%FanfarePlayer") as AudioStreamPlayer
+	var upkeep_label: Label = scene.get_node_or_null("%UpkeepLabel") as Label
+	var projects_btn: Button = scene.get_node_or_null("%SpecialProjectsButton") as Button
+	var projects_panel: PanelContainer = scene.get_node_or_null("%SpecialProjectsPanel") as PanelContainer
+	var game_over_panel: PanelContainer = scene.get_node_or_null("%GameOverPanel") as PanelContainer
 
 	assert_not_null(matter_label)
 	assert_not_null(credits_label)
@@ -95,10 +102,20 @@ func test_game_scene_smoke() -> void:
 	assert_not_null(tech_view)
 	assert_not_null(infra_panel)
 	assert_not_null(market_panel)
+	assert_not_null(planet_layer)
+	assert_not_null(planet_manager)
+	assert_not_null(fanfare_player)
+	assert_not_null(fanfare_player.stream, "Fanfare audio stream must be wired")
+	assert_not_null(upkeep_label)
+	assert_not_null(projects_btn)
+	assert_not_null(projects_panel)
+	assert_not_null(game_over_panel)
 
 	assert_false(tech_panel.visible, "tech tree panel hidden by default")
 	assert_false(infra_panel.visible, "infra panel hidden by default")
 	assert_false(market_panel.visible, "market panel hidden by default")
+	assert_false(projects_panel.visible, "special projects panel hidden by default")
+	assert_false(game_over_panel.visible, "game over panel hidden by default")
 	assert_eq(tech_view.get_child_count(), GameManager.tech_nodes.size(), "one card per tech tree node")
 
 	clicker.click()
@@ -119,6 +136,21 @@ func test_game_scene_smoke() -> void:
 	assert_true(market_panel.visible, "market panel opens")
 	scene.call("_on_market_close_pressed")
 	assert_false(market_panel.visible, "market panel closes")
+
+	scene.call("_on_special_projects_button_pressed")
+	assert_true(projects_panel.visible, "special projects panel opens")
+	assert_true(GameManager.upkeep_paused, "upkeep pauses while modal open")
+	scene.call("_on_special_projects_close_pressed")
+	assert_false(projects_panel.visible, "special projects panel closes")
+	assert_false(GameManager.upkeep_paused, "upkeep resumes when modal closes")
+
+	GameManager.trigger_game_over("Test negative matter")
+	assert_true(game_over_panel.visible, "game over modal opens on game_over signal")
+	assert_true(clicker.disabled, "clicker disabled on game over")
+	scene.call("_on_game_over_restart_pressed")
+	assert_false(game_over_panel.visible, "game over modal closes on restart")
+	assert_false(GameManager.is_game_over, "game over cleared on restart")
+	assert_false(clicker.disabled, "clicker re-enabled on restart")
 
 	for child: Node in fx_container.get_children():
 		fx_container.remove_child(child)

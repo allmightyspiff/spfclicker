@@ -14,11 +14,16 @@ const TechTreeView = preload("res://scripts/ui/tech_tree_view.gd")
 const Enemy = preload("res://scripts/enemies/enemy.gd")
 const EnemySpawner = preload("res://scripts/enemies/enemy_spawner.gd")
 const EnemyExplosion = preload("res://scripts/enemies/enemy_explosion.gd")
+const PlanetStageData = preload("res://scripts/projects/planet_stage_data.gd")
+const PlanetOrbitNode = preload("res://scripts/projects/planet_orbit_node.gd")
+const PlanetManager = preload("res://scripts/projects/planet_manager.gd")
+const PlanetFireworks = preload("res://scripts/projects/planet_fireworks.gd")
 
 @onready var background_rect: TextureRect = $CanvasLayer/Background
 @onready var player_name_label: Label = %PlayerNameLabel
 @onready var matter_label: Label = %MatterLabel
 @onready var cps_label: Label = %CpsLabel
+@onready var upkeep_label: Label = %UpkeepLabel
 @onready var anti_matter_label: Label = %AntiMatterLabel
 @onready var credits_label: Label = %CreditsLabel
 @onready var rare_resources_bar: HBoxContainer = %RareResourcesBar
@@ -27,15 +32,19 @@ const EnemyExplosion = preload("res://scripts/enemies/enemy_explosion.gd")
 @onready var tech_tree_button: Button = %TechTreeButton
 @onready var infra_button: Button = %InfraButton
 @onready var market_button: Button = %MarketButton
+@onready var special_projects_button: Button = %SpecialProjectsButton
 @onready var menu_button: Button = %MenuButton
 
 @onready var clicker_source: ClickerSource = %RedButton
+@onready var planet_layer: Control = %PlanetLayer
+@onready var planet_manager: PlanetManager = %PlanetManager
 @onready var infra_layer: Control = %InfraLayer
 @onready var infra_manager: InfraManager = %InfraManager
 @onready var enemy_layer: Control = %EnemyLayer
 @onready var enemy_spawner: EnemySpawner = %EnemySpawner
 @onready var fx_container: Control = %FXContainer
 @onready var explosion_player: AudioStreamPlayer = %ExplosionPlayer
+@onready var fanfare_player: AudioStreamPlayer = %FanfarePlayer
 
 # Tech Tree Modal
 @onready var tech_tree_panel: PanelContainer = %TechTreePanel
@@ -59,7 +68,21 @@ const EnemyExplosion = preload("res://scripts/enemies/enemy_explosion.gd")
 @onready var market_container: VBoxContainer = %MarketContainer
 @onready var market_close_button: Button = %MarketCloseButton
 
+# Special Projects Modal
+@onready var special_projects_panel: PanelContainer = %SpecialProjectsPanel
+@onready var special_projects_summary_label: Label = %SpecialProjectsSummaryLabel
+@onready var special_projects_container: VBoxContainer = %SpecialProjectsContainer
+@onready var special_projects_close_button: Button = %SpecialProjectsCloseButton
+
+# Game Over Modal
+@onready var game_over_panel: PanelContainer = %GameOverPanel
+@onready var game_over_reason_label: Label = %GameOverReasonLabel
+@onready var game_over_stats_label: Label = %GameOverStatsLabel
+@onready var game_over_restart_button: Button = %GameOverRestartButton
+@onready var game_over_menu_button: Button = %GameOverMenuButton
+
 var _card_stylebox: StyleBoxFlat
+var _card_done_stylebox: StyleBoxFlat
 var _buy_btn_norm_style: StyleBoxFlat
 var _buy_btn_hover_style: StyleBoxFlat
 var _sell_btn_norm_style: StyleBoxFlat
@@ -68,12 +91,20 @@ var _sell_btn_hover_style: StyleBoxFlat
 var _rare_labels_by_id: Dictionary = {}
 var _infra_card_views: Dictionary = {}
 var _market_row_views: Dictionary = {}
+var _planet_stage_views: Array[Dictionary] = []
+var _new_planet_row: PanelContainer = null
+var _new_planet_button: Button = null
 
 
 func _ready() -> void:
+	GameManager.simulation_paused = false
+	GameManager.upkeep_paused = false
+
 	tech_tree_panel.visible = false
 	infra_panel.visible = false
 	market_panel.visible = false
+	special_projects_panel.visible = false
+	game_over_panel.visible = false
 
 	if background_rect and background_rect.texture == null:
 		if ResourceLoader.exists("res://textures/milky_way_bg.png"):
@@ -87,6 +118,11 @@ func _ready() -> void:
 
 	if clicker_source != null:
 		clicker_source.fx_container_node = fx_container
+
+	if planet_manager != null:
+		planet_manager.planet_layer = planet_layer
+		planet_manager.black_hole_node = clicker_source
+		planet_manager.sync_from_game_manager()
 
 	if infra_manager != null:
 		infra_manager.infra_layer = infra_layer
@@ -109,6 +145,7 @@ func _ready() -> void:
 	_build_rare_resource_chips()
 	_build_infra_cards()
 	_build_market_rows()
+	_build_special_project_cards()
 
 	_update_player_name(GameManager.player_name)
 	_refresh_all_ui()
@@ -117,6 +154,10 @@ func _ready() -> void:
 	GameManager.resources_changed.connect(_on_resources_changed)
 	GameManager.tech_tree_changed.connect(_on_tech_tree_changed)
 	GameManager.infra_changed.connect(_on_infra_changed)
+	GameManager.special_projects_changed.connect(_on_special_projects_changed)
+	GameManager.planet_stage_upgraded.connect(_on_planet_stage_upgraded)
+	GameManager.planet_completed.connect(_on_planet_completed)
+	GameManager.game_over.connect(_on_game_over)
 	GameManager.player_name_changed.connect(_update_player_name)
 	GameManager.game_loaded.connect(_on_game_loaded)
 
@@ -125,11 +166,16 @@ func _ready() -> void:
 	tech_tree_button.pressed.connect(_on_tech_tree_button_pressed)
 	infra_button.pressed.connect(_on_infra_button_pressed)
 	market_button.pressed.connect(_on_market_button_pressed)
+	special_projects_button.pressed.connect(_on_special_projects_button_pressed)
 	menu_button.pressed.connect(_on_menu_button_pressed)
 
 	tech_tree_close_button.pressed.connect(_on_tech_tree_close_pressed)
 	infra_close_button.pressed.connect(_on_infra_close_pressed)
 	market_close_button.pressed.connect(_on_market_close_pressed)
+	special_projects_close_button.pressed.connect(_on_special_projects_close_pressed)
+
+	game_over_restart_button.pressed.connect(_on_game_over_restart_pressed)
+	game_over_menu_button.pressed.connect(_on_game_over_menu_pressed)
 
 	tech_buy_1_button.pressed.connect(_on_tech_buy_1_pressed)
 	tech_buy_10_button.pressed.connect(_on_tech_buy_10_pressed)
@@ -139,12 +185,21 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	GameManager.upkeep_paused = false
 	if GameManager.resources_changed.is_connected(_on_resources_changed):
 		GameManager.resources_changed.disconnect(_on_resources_changed)
 	if GameManager.tech_tree_changed.is_connected(_on_tech_tree_changed):
 		GameManager.tech_tree_changed.disconnect(_on_tech_tree_changed)
 	if GameManager.infra_changed.is_connected(_on_infra_changed):
 		GameManager.infra_changed.disconnect(_on_infra_changed)
+	if GameManager.special_projects_changed.is_connected(_on_special_projects_changed):
+		GameManager.special_projects_changed.disconnect(_on_special_projects_changed)
+	if GameManager.planet_stage_upgraded.is_connected(_on_planet_stage_upgraded):
+		GameManager.planet_stage_upgraded.disconnect(_on_planet_stage_upgraded)
+	if GameManager.planet_completed.is_connected(_on_planet_completed):
+		GameManager.planet_completed.disconnect(_on_planet_completed)
+	if GameManager.game_over.is_connected(_on_game_over):
+		GameManager.game_over.disconnect(_on_game_over)
 	if GameManager.player_name_changed.is_connected(_update_player_name):
 		GameManager.player_name_changed.disconnect(_update_player_name)
 	if GameManager.game_loaded.is_connected(_on_game_loaded):
@@ -185,6 +240,10 @@ func _init_styles() -> void:
 	_card_stylebox.content_margin_top = 10
 	_card_stylebox.content_margin_right = 14
 	_card_stylebox.content_margin_bottom = 10
+
+	_card_done_stylebox = _card_stylebox.duplicate() as StyleBoxFlat
+	_card_done_stylebox.bg_color = Color(0.063, 0.165, 0.149, 1.0)
+	_card_done_stylebox.border_color = Color(0.204, 0.827, 0.600, 0.85)
 
 	_buy_btn_norm_style = StyleBoxFlat.new()
 	_buy_btn_norm_style.bg_color = Color(0.078, 0.325, 0.224, 1.0)
@@ -390,11 +449,114 @@ func _build_market_rows() -> void:
 		}
 
 
+func _build_special_project_cards() -> void:
+	if special_projects_container == null:
+		return
+	for child: Node in special_projects_container.get_children():
+		child.queue_free()
+	_planet_stage_views.clear()
+	_new_planet_row = null
+	_new_planet_button = null
+
+	for def: PlanetStageData in GameManager.planet_stage_definitions:
+		var card: PanelContainer = PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _card_stylebox)
+
+		var hbox: HBoxContainer = HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 12)
+		card.add_child(hbox)
+
+		var info_vbox: VBoxContainer = VBoxContainer.new()
+		info_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_vbox.add_theme_constant_override("separation", 2)
+		hbox.add_child(info_vbox)
+
+		var title: Label = Label.new()
+		title.text = "%d. %s" % [def.stage, def.name]
+		title.add_theme_font_size_override("font_size", 16)
+		title.add_theme_color_override("font_color", def.accent_color)
+		info_vbox.add_child(title)
+
+		var desc: Label = Label.new()
+		desc.text = def.description
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.add_theme_font_size_override("font_size", 12)
+		desc.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90, 1.0))
+		info_vbox.add_child(desc)
+
+		var meta: Label = Label.new()
+		var upkeep_str: String = "%s M/s upkeep" % NumberFormatter.format(def.upkeep_delta) if def.stage == 1 else "+%s M/s upkeep" % NumberFormatter.format(def.upkeep_delta)
+		var cum_upkeep: float = GameManager.get_stage_cumulative_upkeep(def.stage)
+		meta.text = "Cost: %s M | %s (Total: %s M/s)" % [
+			NumberFormatter.format(def.cost_matter),
+			upkeep_str,
+			NumberFormatter.format(cum_upkeep),
+		]
+		meta.add_theme_font_size_override("font_size", 12)
+		meta.add_theme_color_override("font_color", Color(0.98, 0.62, 0.68, 0.95))
+		info_vbox.add_child(meta)
+
+		var status_label: Label = Label.new()
+		status_label.custom_minimum_size = Vector2(126.0, 42.0)
+		status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		status_label.add_theme_font_size_override("font_size", 13)
+		hbox.add_child(status_label)
+
+		var build_btn: Button = Button.new()
+		build_btn.custom_minimum_size = Vector2(126.0, 46.0)
+		build_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		build_btn.text = "Build (%s M)" % NumberFormatter.format(def.cost_matter)
+		build_btn.add_theme_font_size_override("font_size", 13)
+		build_btn.add_theme_stylebox_override("normal", _buy_btn_norm_style)
+		build_btn.add_theme_stylebox_override("hover", _buy_btn_hover_style)
+		build_btn.pressed.connect(_on_buy_planet_stage_pressed)
+		hbox.add_child(build_btn)
+
+		special_projects_container.add_child(card)
+		_planet_stage_views.append({
+			"card": card,
+			"status_label": status_label,
+			"build_button": build_btn,
+			"def": def,
+		})
+
+	var seed_def: PlanetStageData = GameManager.get_planet_stage_definition(1)
+	if seed_def != null:
+		_new_planet_row = PanelContainer.new()
+		_new_planet_row.add_theme_stylebox_override("panel", _card_done_stylebox)
+		_new_planet_row.visible = false
+
+		var new_hbox: HBoxContainer = HBoxContainer.new()
+		new_hbox.add_theme_constant_override("separation", 12)
+		_new_planet_row.add_child(new_hbox)
+
+		var new_lbl: Label = Label.new()
+		new_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		new_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		new_lbl.text = "Planet complete! You can start constructing an additional planet."
+		new_lbl.add_theme_font_size_override("font_size", 13)
+		new_lbl.add_theme_color_override("font_color", Color(0.34, 0.95, 0.72, 1.0))
+		new_hbox.add_child(new_lbl)
+
+		_new_planet_button = Button.new()
+		_new_planet_button.custom_minimum_size = Vector2(180.0, 46.0)
+		_new_planet_button.text = "Start New Planet (%s M)" % NumberFormatter.format(seed_def.cost_matter)
+		_new_planet_button.add_theme_font_size_override("font_size", 12)
+		_new_planet_button.add_theme_stylebox_override("normal", _buy_btn_norm_style)
+		_new_planet_button.add_theme_stylebox_override("hover", _buy_btn_hover_style)
+		_new_planet_button.pressed.connect(_on_buy_planet_stage_pressed)
+		new_hbox.add_child(_new_planet_button)
+
+		special_projects_container.add_child(_new_planet_row)
+
+
 func _refresh_all_ui() -> void:
 	_refresh_resources_ui()
 	_refresh_tech_tree_ui()
 	_refresh_infra_ui()
 	_refresh_market_ui()
+	_refresh_special_projects_ui()
 
 
 func _refresh_resources_ui() -> void:
@@ -412,6 +574,20 @@ func _refresh_resources_ui() -> void:
 		cps_label.visible = true
 	else:
 		cps_label.visible = false
+
+	var upkeep: float = GameManager.get_total_matter_upkeep()
+	if upkeep > 0.0:
+		upkeep_label.text = "(-%s M/s)" % NumberFormatter.format(upkeep)
+		upkeep_label.visible = true
+	else:
+		upkeep_label.visible = false
+
+	if matter_val < 0.0:
+		matter_label.add_theme_color_override("font_color", Color(0.96, 0.25, 0.37, 1.0))
+	elif upkeep > 0.0 and matter_val < upkeep * 5.0:
+		matter_label.add_theme_color_override("font_color", Color(0.98, 0.75, 0.14, 1.0))
+	else:
+		matter_label.add_theme_color_override("font_color", Color(0.133333, 0.827451, 0.933333, 1.0))
 
 	var any_rare_visible: bool = false
 	for res_id: Variant in _rare_labels_by_id.keys():
@@ -531,6 +707,51 @@ func _refresh_market_ui() -> void:
 		sell_all_btn.disabled = not can_sell
 
 
+func _refresh_special_projects_ui() -> void:
+	if special_projects_summary_label != null:
+		var completed: int = GameManager.get_completed_planet_count()
+		var total_upkeep: float = GameManager.get_total_matter_upkeep()
+		var planet_cps: float = GameManager.get_planet_click_rate()
+		special_projects_summary_label.text = "Completed Planets: %d | Planet CPS: +%s/s | Total Upkeep: -%s M/s (negative Matter loses!)" % [
+			completed,
+			NumberFormatter.format(planet_cps),
+			NumberFormatter.format(total_upkeep),
+		]
+
+	var current_stage: int = GameManager.get_current_planet_stage()
+	var can_buy_next: bool = GameManager.can_afford_next_planet_stage()
+	var all_complete: bool = GameManager.is_latest_planet_completed()
+
+	for entry: Dictionary in _planet_stage_views:
+		var def: PlanetStageData = entry["def"] as PlanetStageData
+		var card: PanelContainer = entry["card"] as PanelContainer
+		var status_lbl: Label = entry["status_label"] as Label
+		var build_btn: Button = entry["build_button"] as Button
+
+		if def.stage <= current_stage:
+			card.add_theme_stylebox_override("panel", _card_done_stylebox)
+			status_lbl.visible = true
+			status_lbl.text = "COMPLETE"
+			status_lbl.add_theme_color_override("font_color", Color(0.20, 0.87, 0.58, 1.0))
+			build_btn.visible = false
+		elif def.stage == current_stage + 1:
+			card.add_theme_stylebox_override("panel", _card_stylebox)
+			status_lbl.visible = false
+			build_btn.visible = true
+			build_btn.text = "Build (%s M)" % NumberFormatter.format(def.cost_matter)
+			build_btn.disabled = not can_buy_next
+		else:
+			card.add_theme_stylebox_override("panel", _card_stylebox)
+			status_lbl.visible = true
+			status_lbl.text = "Locked"
+			status_lbl.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72, 1.0))
+			build_btn.visible = false
+
+	if _new_planet_row != null and _new_planet_button != null:
+		_new_planet_row.visible = all_complete
+		_new_planet_button.disabled = not can_buy_next
+
+
 func _update_player_name(new_name: String) -> void:
 	player_name_label.text = "Player: %s" % new_name
 
@@ -543,6 +764,8 @@ func _on_resources_changed() -> void:
 		_refresh_infra_ui()
 	if market_panel.visible:
 		_refresh_market_ui()
+	if special_projects_panel.visible:
+		_refresh_special_projects_ui()
 
 
 func _on_tech_tree_changed() -> void:
@@ -556,10 +779,77 @@ func _on_infra_changed() -> void:
 	_refresh_infra_ui()
 
 
+func _on_special_projects_changed() -> void:
+	if planet_manager != null:
+		planet_manager.sync_from_game_manager()
+	_refresh_resources_ui()
+	_refresh_special_projects_ui()
+
+
+func _on_planet_stage_upgraded(planet_index: int, new_stage: int, stage_data: PlanetStageData) -> void:
+	var planet_node: PlanetOrbitNode = null
+	if planet_manager != null:
+		planet_node = planet_manager.upgrade_planet_visual(planet_index, new_stage)
+	if planet_node != null and fx_container != null and new_stage < GameManager.get_planet_stage_count():
+		var fx_pos: Vector2 = planet_node.get_center_position() + (planet_layer.position if planet_layer != null else Vector2.ZERO)
+		_spawn_floating_feedback("%s Built!" % stage_data.name, fx_pos, stage_data.accent_color)
+	_refresh_all_ui()
+
+
+func _on_planet_completed(planet_index: int, _stage_data: PlanetStageData) -> void:
+	_close_all_modals()
+	if fanfare_player != null:
+		fanfare_player.stop()
+		fanfare_player.play()
+
+	var planet_node: PlanetOrbitNode = planet_manager.get_planet_node(planet_index) if planet_manager != null else null
+	var fallback_pos: Vector2 = Vector2(540.0, 420.0)
+	if planet_node != null:
+		fallback_pos = planet_node.get_center_position() + (planet_layer.position if planet_layer != null else Vector2.ZERO)
+	if fx_container != null:
+		var fireworks: PlanetFireworks = PlanetFireworks.new()
+		fx_container.add_child(fireworks)
+		fireworks.play(planet_node, fallback_pos, PlanetFireworks.DURATION)
+		_spawn_floating_feedback("PLANET COMPLETE! +666 clicks/s!", fallback_pos, Color(0.984, 0.749, 0.141, 1.0))
+
+
+func _on_game_over(reason: String) -> void:
+	_close_all_modals()
+	if fanfare_player != null:
+		fanfare_player.stop()
+	if enemy_spawner != null:
+		enemy_spawner.spawning_paused = true
+	GameManager.upkeep_paused = true
+	_set_gameplay_controls_enabled(false)
+
+	game_over_reason_label.text = reason
+	game_over_stats_label.text = "Planets Built: %d | Total Clicks: %s | Enemies Destroyed: %d" % [
+		GameManager.get_completed_planet_count(),
+		NumberFormatter.format(float(GameManager.total_clicks)),
+		GameManager.enemies_destroyed,
+	]
+	game_over_panel.visible = true
+
+
+func _set_gameplay_controls_enabled(enabled: bool) -> void:
+	if clicker_source != null:
+		clicker_source.disabled = not enabled
+	save_button.disabled = not enabled
+	tech_tree_button.disabled = not enabled
+	infra_button.disabled = not enabled
+	market_button.disabled = not enabled
+	special_projects_button.disabled = not enabled
+
+
 func _on_game_loaded() -> void:
+	if planet_manager != null:
+		planet_manager.clear_planets()
+		planet_manager.sync_from_game_manager()
 	if infra_manager != null:
 		infra_manager.clear_units()
 		infra_manager.sync_from_game_manager()
+	game_over_panel.visible = false
+	_set_gameplay_controls_enabled(true)
 	_refresh_all_ui()
 
 
@@ -589,6 +879,11 @@ func _on_buy_infra_pressed(infra_id: String) -> void:
 		_refresh_all_ui()
 
 
+func _on_buy_planet_stage_pressed() -> void:
+	if GameManager.buy_next_planet_stage():
+		_refresh_all_ui()
+
+
 func _on_sell_fraction_pressed(resource_id: String, fraction: float) -> void:
 	var owned: float = GameManager.get_resource(resource_id)
 	if owned <= 0.0:
@@ -611,11 +906,15 @@ func _spawn_save_notification() -> void:
 
 
 func _open_modal(panel: PanelContainer) -> void:
+	if GameManager.is_game_over:
+		return
 	tech_tree_panel.visible = panel == tech_tree_panel
 	infra_panel.visible = panel == infra_panel
 	market_panel.visible = panel == market_panel
+	special_projects_panel.visible = panel == special_projects_panel
 	if enemy_spawner != null:
 		enemy_spawner.spawning_paused = true
+	GameManager.upkeep_paused = true
 	_refresh_all_ui()
 
 
@@ -623,8 +922,10 @@ func _close_all_modals() -> void:
 	tech_tree_panel.visible = false
 	infra_panel.visible = false
 	market_panel.visible = false
+	special_projects_panel.visible = false
 	if enemy_spawner != null:
 		enemy_spawner.spawning_paused = false
+	GameManager.upkeep_paused = false
 
 
 func _on_tech_tree_button_pressed() -> void:
@@ -649,6 +950,42 @@ func _on_market_button_pressed() -> void:
 
 func _on_market_close_pressed() -> void:
 	_close_all_modals()
+
+
+func _on_special_projects_button_pressed() -> void:
+	_open_modal(special_projects_panel)
+
+
+func _on_special_projects_close_pressed() -> void:
+	_close_all_modals()
+
+
+func _on_game_over_restart_pressed() -> void:
+	if fanfare_player != null:
+		fanfare_player.stop()
+	if fx_container != null:
+		for child: Node in fx_container.get_children():
+			if child is PlanetFireworks:
+				fx_container.remove_child(child)
+				child.free()
+	if enemy_spawner != null:
+		enemy_spawner.clear_enemies()
+		enemy_spawner.spawning_paused = false
+	if infra_manager != null:
+		infra_manager.clear_units()
+	if planet_manager != null:
+		planet_manager.clear_planets()
+	GameManager.reset_game()
+	game_over_panel.visible = false
+	_set_gameplay_controls_enabled(true)
+	_refresh_all_ui()
+
+
+func _on_game_over_menu_pressed() -> void:
+	if fanfare_player != null:
+		fanfare_player.stop()
+	GameManager.reset_game()
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
 func _on_auto_miner_clicked(_unit: AutoMinerUnit, result: Dictionary, center_pos: Vector2) -> void:

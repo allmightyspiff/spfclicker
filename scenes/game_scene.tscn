@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/enemies/enemy_spawner.gd" id="7_spawner"]
 [ext_resource type="Script" path="res://scripts/infra/infra_manager.gd" id="8_inframanager"]
 [ext_resource type="Script" path="res://scripts/ui/tech_tree_view.gd" id="9_techtreeview"]
+[ext_resource type="AudioStream" path="res://audio/planet_fanfare.wav" id="10_fanfare"]
+[ext_resource type="Script" path="res://scripts/projects/planet_manager.gd" id="11_planetmanager"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
 content_margin_left = 18.0
@@ -148,6 +150,87 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_projbtn_norm"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.223529, 0.0901961, 0.423529, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.752941, 0.517647, 0.988235, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_projbtn_hover"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.329412, 0.141176, 0.6, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.909804, 0.47451, 0.976471, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gameover_bg"]
+content_margin_left = 24.0
+content_margin_top = 22.0
+content_margin_right = 24.0
+content_margin_bottom = 22.0
+bg_color = Color(0.0862745, 0.0431373, 0.0745098, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.956863, 0.247059, 0.368627, 0.95)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_size = 24
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restartbtn_norm"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.490196, 0.105882, 0.172549, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.956863, 0.247059, 0.368627, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_restartbtn_hover"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.65098, 0.145098, 0.235294, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.984314, 0.443137, 0.521569, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menubtn_norm"]
 content_margin_left = 10.0
 content_margin_top = 6.0
@@ -220,6 +303,15 @@ script = ExtResource("1_gamescene")
 unique_name_in_owner = true
 stream = ExtResource("6_explosion")
 bus = &"Master"
+
+[node name="FanfarePlayer" type="AudioStreamPlayer" parent="."]
+unique_name_in_owner = true
+stream = ExtResource("10_fanfare")
+bus = &"Master"
+
+[node name="PlanetManager" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("11_planetmanager")
 
 [node name="InfraManager" type="Node" parent="."]
 unique_name_in_owner = true
@@ -306,6 +398,15 @@ theme_override_font_sizes/font_size = 15
 text = "(+0/s)"
 horizontal_alignment = 1
 
+[node name="UpkeepLabel" type="Label" parent="CanvasLayer/TopBar/TopVBox/HBox/ResourcesBar"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.44, 0.52, 1)
+theme_override_font_sizes/font_size = 14
+text = "(-0 M/s)"
+horizontal_alignment = 1
+
 [node name="AntiMatterLabel" type="Label" parent="CanvasLayer/TopBar/TopVBox/HBox/ResourcesBar"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -365,6 +466,16 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_marketbtn_norm")
 theme_override_styles/hover = SubResource("StyleBoxFlat_marketbtn_hover")
 text = "Market"
 
+[node name="SpecialProjectsButton" type="Button" parent="CanvasLayer/TopBar/TopVBox/HBox/RightSide"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 36)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.84, 1, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_projbtn_norm")
+theme_override_styles/hover = SubResource("StyleBoxFlat_projbtn_hover")
+text = "Projects"
+
 [node name="MenuButton" type="Button" parent="CanvasLayer/TopBar/TopVBox/HBox/RightSide" unique_id=1410014154]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(86, 36)
@@ -402,6 +513,18 @@ texture_normal = ExtResource("3_blackhole")
 ignore_texture_size = true
 stretch_mode = 5
 script = ExtResource("4_clickersource")
+
+[node name="PlanetLayer" type="Control" parent="CanvasLayer"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 84.0
+grow_horizontal = 2
+grow_vertical = 2
+clip_contents = true
+mouse_filter = 2
 
 [node name="InfraLayer" type="Control" parent="CanvasLayer"]
 unique_name_in_owner = true
@@ -697,3 +820,136 @@ theme_override_font_sizes/font_size = 15
 theme_override_styles/normal = SubResource("StyleBoxFlat_menubtn_norm")
 theme_override_styles/hover = SubResource("StyleBoxFlat_menubtn_hover")
 text = "Close"
+
+[node name="SpecialProjectsPanel" type="PanelContainer" parent="CanvasLayer/ModalsOverlay"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(600, 520)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -240.0
+offset_right = 300.0
+offset_bottom = 280.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal_bg")
+
+[node name="VBox" type="VBoxContainer" parent="CanvasLayer/ModalsOverlay/SpecialProjectsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderLabel" type="Label" parent="CanvasLayer/ModalsOverlay/SpecialProjectsPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.52, 0.99, 1)
+theme_override_font_sizes/font_size = 22
+text = "SPECIAL PROJECTS"
+horizontal_alignment = 1
+
+[node name="SpecialProjectsSummaryLabel" type="Label" parent="CanvasLayer/ModalsOverlay/SpecialProjectsPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.85, 0.95, 1)
+theme_override_font_sizes/font_size = 13
+text = "Build a planet stage by stage. Upkeep drains Matter/s — negative Matter loses the game!"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="HSeparator" type="HSeparator" parent="CanvasLayer/ModalsOverlay/SpecialProjectsPanel/VBox"]
+layout_mode = 2
+
+[node name="SpecialProjectsScroll" type="ScrollContainer" parent="CanvasLayer/ModalsOverlay/SpecialProjectsPanel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SpecialProjectsContainer" type="VBoxContainer" parent="CanvasLayer/ModalsOverlay/SpecialProjectsPanel/VBox/SpecialProjectsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="SpecialProjectsCloseButton" type="Button" parent="CanvasLayer/ModalsOverlay/SpecialProjectsPanel/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_menubtn_norm")
+theme_override_styles/hover = SubResource("StyleBoxFlat_menubtn_hover")
+text = "Close"
+
+[node name="GameOverPanel" type="PanelContainer" parent="CanvasLayer/ModalsOverlay"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(460, 290)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -230.0
+offset_top = -145.0
+offset_right = 230.0
+offset_bottom = 145.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_gameover_bg")
+
+[node name="VBox" type="VBoxContainer" parent="CanvasLayer/ModalsOverlay/GameOverPanel"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="HeaderLabel" type="Label" parent="CanvasLayer/ModalsOverlay/GameOverPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.25, 0.37, 1)
+theme_override_font_sizes/font_size = 30
+text = "GAME OVER"
+horizontal_alignment = 1
+
+[node name="GameOverReasonLabel" type="Label" parent="CanvasLayer/ModalsOverlay/GameOverPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.98, 1)
+theme_override_font_sizes/font_size = 16
+text = "Matter dropped below zero due to planetary upkeep!"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="GameOverStatsLabel" type="Label" parent="CanvasLayer/ModalsOverlay/GameOverPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.70, 0.78, 0.90, 1)
+theme_override_font_sizes/font_size = 13
+text = "Planets Built: 0 | Total Clicks: 0"
+horizontal_alignment = 1
+
+[node name="ButtonsRow" type="HBoxContainer" parent="CanvasLayer/ModalsOverlay/GameOverPanel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="GameOverRestartButton" type="Button" parent="CanvasLayer/ModalsOverlay/GameOverPanel/VBox/ButtonsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.95, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_restartbtn_norm")
+theme_override_styles/hover = SubResource("StyleBoxFlat_restartbtn_hover")
+text = "Try Again"
+
+[node name="GameOverMenuButton" type="Button" parent="CanvasLayer/ModalsOverlay/GameOverPanel/VBox/ButtonsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_menubtn_norm")
+theme_override_styles/hover = SubResource("StyleBoxFlat_menubtn_hover")
+text = "Main Menu"

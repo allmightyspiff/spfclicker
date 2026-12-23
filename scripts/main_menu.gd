@@ -13,6 +13,8 @@ extends Control
 @onready var settings_close_button: Button = %SettingsCloseButton
 
 func _ready() -> void:
+	# Pause upkeep/auto-clicks while viewing the main menu
+	GameManager.simulation_paused = true
 	# Hide settings dialog by default
 	settings_panel.visible = false
 	if OS.has_feature("web") or OS.has_feature("ios"):

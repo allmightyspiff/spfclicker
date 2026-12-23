@@ -5,6 +5,10 @@ signal resource_changed(resource_id: String, new_amount: float)
 signal resources_changed()
 signal tech_tree_changed()
 signal infra_changed()
+signal special_projects_changed()
+signal planet_stage_upgraded(planet_index: int, new_stage: int, stage_data: PlanetStageData)
+signal planet_completed(planet_index: int, stage_data: PlanetStageData)
+signal game_over(reason: String)
 signal click_performed(result: Dictionary)
 signal player_name_changed(new_name: String)
 signal volume_changed(new_volume: float)
@@ -15,6 +19,7 @@ const ResourceDef = preload("res://scripts/resources/resource_def.gd")
 const TechNode = preload("res://scripts/tech/tech_node.gd")
 const InfraData = preload("res://scripts/infra/infra_data.gd")
 const EnemyData = preload("res://scripts/enemies/enemy_data.gd")
+const PlanetStageData = preload("res://scripts/projects/planet_stage_data.gd")
 
 const SAVE_PATHS: Array[String] = [
 	"user://savegame.json",
@@ -24,6 +29,8 @@ const RESOURCES_JSON_PATH: String = "res://data/resources.json"
 const TECH_TREE_JSON_PATH: String = "res://data/tech_tree.json"
 const INFRA_JSON_PATH: String = "res://data/infrastructure.json"
 const ENEMIES_JSON_PATH: String = "res://data/enemies.json"
+const SPECIAL_PROJECTS_JSON_PATH: String = "res://data/special_projects.json"
+const PLANET_COMPLETED_CPS: float = 666.0
 
 var player_name: String = "Player":
 	set(value):
@@ -57,6 +64,16 @@ var active_infra_counts: Dictionary = {}
 var enemy_definitions: Array[EnemyData] = []
 var enemy_definitions_by_id: Dictionary = {}
 
+# Special Projects (Planets) definitions & active stages (1..max_stage per planet)
+var planet_stage_definitions: Array[PlanetStageData] = []
+var planet_stages: Array[int] = []
+
+# Run state & Game Over flags
+var is_game_over: bool = false
+var game_over_reason: String = ""
+var simulation_paused: bool = false
+var upkeep_paused: bool = false
+
 # Counters & stats
 var total_clicks: int = 0
 var guaranteed_crit_counter: int = 0
@@ -64,6 +81,7 @@ var enemies_destroyed: int = 0
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _auto_click_accumulator: float = 0.0
+var _upkeep_accumulator: float = 0.0
 var _auto_save_timer: float = 0.0
 
 
@@ -73,6 +91,7 @@ func _ready() -> void:
 	_load_tech_tree_definitions()
 	_load_infra_definitions()
 	_load_enemy_definitions()
+	_load_special_projects_definitions()
 	_init_empty_state()
 	if has_save_file():
 		_load_settings_from_save()
@@ -91,16 +110,28 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
-	var auto_rate: float = get_auto_click_rate()
-	if auto_rate > 0.0:
-		_auto_click_accumulator += delta * auto_rate
+	if is_game_over or simulation_paused:
+		return
+
+	var passive_rate: float = get_auto_click_rate() + get_planet_click_rate()
+	if passive_rate > 0.0:
+		_auto_click_accumulator += delta * passive_rate
 		if _auto_click_accumulator >= 1.0:
 			var clicks_to_run: int = int(_auto_click_accumulator)
 			_auto_click_accumulator -= float(clicks_to_run)
-			for _i: int in range(clicks_to_run):
-				perform_click(false)
+			perform_batch_clicks(clicks_to_run, false)
 
-	if has_progress():
+	if not upkeep_paused:
+		var upkeep_rate: float = get_total_matter_upkeep()
+		if upkeep_rate > 0.0:
+			_upkeep_accumulator += delta
+			while _upkeep_accumulator >= 1.0 and not is_game_over:
+				_upkeep_accumulator -= 1.0
+				apply_matter_upkeep(get_total_matter_upkeep())
+		else:
+			_upkeep_accumulator = 0.0
+
+	if not is_game_over and has_progress():
 		_auto_save_timer += delta
 		if _auto_save_timer >= AUTO_SAVE_INTERVAL:
 			_auto_save_timer = 0.0
@@ -141,6 +172,32 @@ func add_resource(resource_id: String, amount: float, count_lifetime: bool = tru
 		lifetime_resources[resource_id] = get_lifetime_resource(resource_id) + amount
 	resource_changed.emit(resource_id, next_val)
 	resources_changed.emit()
+
+
+## Applies Matter upkeep drain without clamping to zero; going negative triggers Game Over.
+func apply_matter_upkeep(amount: float) -> bool:
+	if is_game_over or amount <= 0.0:
+		return not is_game_over
+	var next_val: float = get_resource("matter") - amount
+	if absf(next_val) < 0.0001:
+		next_val = 0.0
+	resources["matter"] = next_val
+	resource_changed.emit("matter", next_val)
+	resources_changed.emit()
+	if next_val < 0.0:
+		trigger_game_over("Matter dropped below zero due to planetary upkeep!")
+		return false
+	return true
+
+
+## Ends the current run in a Game Over state and clears the active save file.
+func trigger_game_over(reason: String = "Matter dropped below zero!") -> void:
+	if is_game_over:
+		return
+	is_game_over = true
+	game_over_reason = reason
+	delete_save()
+	game_over.emit(reason)
 
 
 ## Returns the ResourceDef for `resource_id`, or null.
@@ -296,6 +353,8 @@ func can_afford_tech(node: TechNode, count: int = 1) -> bool:
 
 ## Purchases `count` levels of `node`. Returns true on success.
 func buy_tech(node: TechNode, count: int = 1) -> bool:
+	if is_game_over:
+		return false
 	var n: int = maxi(1, count)
 	if not is_tech_unlockable(node):
 		return false
@@ -335,9 +394,9 @@ func get_auto_click_rate() -> float:
 	return float(get_tech_level("auto_click")) * per_lvl
 
 
-## Returns combined passive clicks/second (Tech Auto Click + active Auto-Miners).
+## Returns combined passive clicks/second (Tech Auto Click + active Auto-Miners + completed planets).
 func get_total_cps() -> float:
-	return get_auto_click_rate() + float(get_active_infra_count("auto_miner"))
+	return get_auto_click_rate() + float(get_active_infra_count("auto_miner")) + get_planet_click_rate()
 
 
 ## Returns Critical Click probability (supports values > 1.0 for multi-crits).
@@ -374,6 +433,14 @@ func get_guaranteed_crit_info() -> Dictionary:
 
 ## Executes a black hole click (manual or automated), handling crits, multi-crits, and resource drops.
 func perform_click(is_manual: bool = true, rng_override: RandomNumberGenerator = null) -> Dictionary:
+	if is_game_over:
+		return {
+			"matter": 0.0,
+			"drops": {},
+			"crit_count": 0,
+			"crit_multiplier": 1.0,
+			"is_manual": is_manual,
+		}
 	var rng: RandomNumberGenerator = rng_override if rng_override != null else _rng
 	total_clicks += 1
 
@@ -444,6 +511,118 @@ func perform_click(is_manual: bool = true, rng_override: RandomNumberGenerator =
 	return result
 
 
+## Executes `count` clicks efficiently, batching resource signal emissions for high CPS (e.g. 666 clicks/s).
+func perform_batch_clicks(
+	count: int,
+	is_manual: bool = false,
+	rng_override: RandomNumberGenerator = null
+) -> Dictionary:
+	if is_game_over or count <= 0:
+		return {
+			"matter": 0.0,
+			"drops": {},
+			"crit_count": 0,
+			"crit_multiplier": 1.0,
+			"is_manual": is_manual,
+			"click_count": 0,
+		}
+	if count == 1:
+		var single: Dictionary = perform_click(is_manual, rng_override)
+		single["click_count"] = 1
+		return single
+
+	var rng: RandomNumberGenerator = rng_override if rng_override != null else _rng
+	var gc_info: Dictionary = get_guaranteed_crit_info()
+	var gc_base: int = int(gc_info["guaranteed_per_click"])
+	var gc_interval: int = int(gc_info["interval"])
+	var crit_chance: float = get_crit_chance()
+	var crit_dmg: float = get_crit_damage()
+	var click_power: float = get_click_power()
+	var am_chance: float = get_anti_matter_chance()
+
+	var rare_defs: Array[Dictionary] = []
+	for def: ResourceDef in resource_definitions:
+		if def.id == "matter" or def.id == "anti_matter" or def.id == "credits":
+			continue
+		if not is_resource_unlocked(def.id):
+			continue
+		var unlock_lvl: int = get_tech_level(def.unlock_tech_id)
+		var unlock_node: TechNode = get_tech_node(def.unlock_tech_id)
+		var per_lvl: float = unlock_node.effect_per_level if unlock_node != null else 0.0
+		var chance: float = def.base_drop_rate + float(maxi(0, unlock_lvl - 1)) * per_lvl
+		rare_defs.append({"id": def.id, "chance": chance})
+
+	var total_matter: float = 0.0
+	var total_crits_acc: int = 0
+	var totals: Dictionary = {}
+
+	for _i: int in range(count):
+		total_clicks += 1
+
+		var guaranteed_crits: int = gc_base
+		if gc_interval > 0:
+			guaranteed_crit_counter += 1
+			if guaranteed_crit_counter >= gc_interval:
+				guaranteed_crit_counter = 0
+				guaranteed_crits += 1
+		else:
+			guaranteed_crit_counter = 0
+
+		var random_crits: int = int(floor(crit_chance))
+		var frac_crit: float = crit_chance - float(random_crits)
+		if frac_crit > 0.0 and rng.randf() < frac_crit:
+			random_crits += 1
+
+		var total_crits: int = guaranteed_crits + random_crits
+		total_crits_acc += total_crits
+		var crit_mult: float = pow(crit_dmg, float(total_crits)) if total_crits > 0 else 1.0
+
+		var matter_gain: float = click_power * crit_mult
+		total_matter += matter_gain
+		totals["matter"] = float(totals.get("matter", 0.0)) + matter_gain
+
+		var am_whole: int = int(floor(am_chance))
+		var am_frac: float = am_chance - float(am_whole)
+		var am_drops: int = am_whole + (1 if (am_frac > 0.0 and rng.randf() < am_frac) else 0)
+		if am_drops > 0:
+			totals["anti_matter"] = float(totals.get("anti_matter", 0.0)) + float(am_drops) * crit_mult
+
+		for rare_entry: Dictionary in rare_defs:
+			var r_id: String = str(rare_entry["id"])
+			var r_chance: float = float(rare_entry["chance"])
+			var whole_r: int = int(floor(r_chance))
+			var frac_r: float = r_chance - float(whole_r)
+			var drop_cnt: int = whole_r + (1 if (frac_r > 0.0 and rng.randf() < frac_r) else 0)
+			if drop_cnt > 0:
+				totals[r_id] = float(totals.get(r_id, 0.0)) + float(drop_cnt) * crit_mult
+
+	var modified_any: bool = false
+	for res_id: Variant in totals.keys():
+		var key: String = str(res_id)
+		var delta_amt: float = float(totals[res_id])
+		if delta_amt <= 0.0:
+			continue
+		var next_val: float = maxf(0.0, get_resource(key) + delta_amt)
+		resources[key] = next_val
+		lifetime_resources[key] = get_lifetime_resource(key) + delta_amt
+		resource_changed.emit(key, next_val)
+		modified_any = true
+
+	if modified_any:
+		resources_changed.emit()
+
+	var result: Dictionary = {
+		"matter": total_matter,
+		"drops": totals,
+		"crit_count": total_crits_acc,
+		"crit_multiplier": 1.0,
+		"is_manual": is_manual,
+		"click_count": count,
+	}
+	click_performed.emit(result)
+	return result
+
+
 # ---------------------------------------------------------
 # Infrastructure API
 # ---------------------------------------------------------
@@ -476,6 +655,8 @@ func can_afford_infra(infra_id: String) -> bool:
 
 ## Purchases one unit of `infra_id`. Returns true on success.
 func buy_infra(infra_id: String) -> bool:
+	if is_game_over:
+		return false
 	var def: InfraData = get_infra_definition(infra_id)
 	if def == null:
 		return false
@@ -504,6 +685,136 @@ func award_trader_payout(clicks_equivalent: float = 25.0) -> float:
 	if credits_earned > 0.0:
 		add_resource("credits", credits_earned, true)
 	return credits_earned
+
+
+# ---------------------------------------------------------
+# Special Projects (Planets) API
+# ---------------------------------------------------------
+
+## Returns the total number of planet construction stages.
+func get_planet_stage_count() -> int:
+	return planet_stage_definitions.size()
+
+
+## Returns the PlanetStageData for 1-based `stage_num`, or null.
+func get_planet_stage_definition(stage_num: int) -> PlanetStageData:
+	for def: PlanetStageData in planet_stage_definitions:
+		if def.stage == stage_num:
+			return def
+	return null
+
+
+## Returns the cumulative Matter/s upkeep for a single planet at `stage_num`.
+func get_stage_cumulative_upkeep(stage_num: int) -> float:
+	var total: float = 0.0
+	for def: PlanetStageData in planet_stage_definitions:
+		if def.stage <= stage_num:
+			total += def.upkeep_delta
+	return total
+
+
+## Returns the index of the first in-progress planet (stage < max_stage), or -1 if none.
+func get_active_planet_index() -> int:
+	var max_stage: int = get_planet_stage_count()
+	if max_stage <= 0:
+		return -1
+	for i: int in range(planet_stages.size()):
+		if planet_stages[i] < max_stage:
+			return i
+	return -1
+
+
+## Returns the current stage displayed in Special Projects (0 if no planets built yet).
+func get_current_planet_stage() -> int:
+	if planet_stages.is_empty():
+		return 0
+	var active_idx: int = get_active_planet_index()
+	if active_idx >= 0:
+		return planet_stages[active_idx]
+	return planet_stages[planet_stages.size() - 1]
+
+
+## Returns true if at least one planet exists and all planets have reached the final stage.
+func is_latest_planet_completed() -> bool:
+	return not planet_stages.is_empty() and get_active_planet_index() == -1
+
+
+## Returns the next buildable PlanetStageData (next stage on active planet, or Planet Seed for a new planet).
+func get_next_planet_stage_definition() -> PlanetStageData:
+	if planet_stage_definitions.is_empty():
+		return null
+	var active_idx: int = get_active_planet_index()
+	if active_idx < 0:
+		return get_planet_stage_definition(1)
+	return get_planet_stage_definition(planet_stages[active_idx] + 1)
+
+
+## Returns the count of completed planets (stage >= max_stage).
+func get_completed_planet_count() -> int:
+	var max_stage: int = get_planet_stage_count()
+	if max_stage <= 0:
+		return 0
+	var count: int = 0
+	for stage: int in planet_stages:
+		if stage >= max_stage:
+			count += 1
+	return count
+
+
+## Returns passive clicks/second generated by completed planets (666 clicks/s per planet).
+func get_planet_click_rate() -> float:
+	var max_stage: int = get_planet_stage_count()
+	if max_stage <= 0:
+		return 0.0
+	var final_def: PlanetStageData = get_planet_stage_definition(max_stage)
+	var per_planet_cps: float = final_def.completed_cps if final_def != null else PLANET_COMPLETED_CPS
+	return float(get_completed_planet_count()) * per_planet_cps
+
+
+## Returns the total Matter/s upkeep summed across all built planets.
+func get_total_matter_upkeep() -> float:
+	var total: float = 0.0
+	for stage: int in planet_stages:
+		total += get_stage_cumulative_upkeep(stage)
+	return total
+
+
+## Returns true if the player can afford the next Special Projects planet stage.
+func can_afford_next_planet_stage() -> bool:
+	if is_game_over:
+		return false
+	var next_def: PlanetStageData = get_next_planet_stage_definition()
+	if next_def == null:
+		return false
+	return can_afford_costs(next_def.get_costs())
+
+
+## Purchases the next planet stage (or starts a new planet from Planet Seed if all are completed).
+func buy_next_planet_stage() -> bool:
+	if is_game_over:
+		return false
+	var next_def: PlanetStageData = get_next_planet_stage_definition()
+	if next_def == null:
+		return false
+	if not spend_costs(next_def.get_costs()):
+		return false
+
+	var active_idx: int = get_active_planet_index()
+	var target_idx: int = active_idx
+	var new_stage: int = next_def.stage
+	if active_idx < 0:
+		planet_stages.append(1)
+		target_idx = planet_stages.size() - 1
+		new_stage = 1
+	else:
+		planet_stages[active_idx] = new_stage
+
+	planet_stage_upgraded.emit(target_idx, new_stage, next_def)
+	if new_stage >= get_planet_stage_count():
+		planet_completed.emit(target_idx, next_def)
+	special_projects_changed.emit()
+	save_game()
+	return true
 
 
 # ---------------------------------------------------------
@@ -542,22 +853,31 @@ func has_progress() -> bool:
 	for infra_id: Variant in active_infra_counts.keys():
 		if int(active_infra_counts[infra_id]) > 0:
 			return true
+	if not planet_stages.is_empty():
+		return true
 	return false
 
 
-## Resets all run state (resources, Tech Tree levels, Infrastructure, and counters).
+## Resets all run state (resources, Tech Tree levels, Infrastructure, planets, and counters).
 func reset_game() -> void:
 	_init_empty_state()
 	for node: TechNode in tech_nodes:
 		node.reset()
+	planet_stages.clear()
+	is_game_over = false
+	game_over_reason = ""
+	simulation_paused = false
+	upkeep_paused = false
 	total_clicks = 0
 	guaranteed_crit_counter = 0
 	enemies_destroyed = 0
 	_auto_click_accumulator = 0.0
+	_upkeep_accumulator = 0.0
 	_auto_save_timer = 0.0
 	resources_changed.emit()
 	tech_tree_changed.emit()
 	infra_changed.emit()
+	special_projects_changed.emit()
 
 
 ## Alias preserved for scene/test convenience.
@@ -590,6 +910,8 @@ func has_save_file() -> bool:
 
 ## Saves full game state (schema v3) to user://savegame.json.
 func save_game() -> bool:
+	if is_game_over:
+		return false
 	var path: String = _get_writable_save_path()
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if not file:
@@ -612,6 +934,7 @@ func save_game() -> bool:
 		"enemies_destroyed": enemies_destroyed,
 		"tech_levels": tech_save_dict,
 		"active_infra_counts": active_infra_counts.duplicate(),
+		"planet_stages": planet_stages.duplicate(),
 		"saved_at": Time.get_datetime_string_from_system(),
 	}
 
@@ -666,11 +989,15 @@ func load_game() -> bool:
 		_migrate_legacy_v1_v2_save(data)
 
 	_auto_click_accumulator = 0.0
+	_upkeep_accumulator = 0.0
 	_auto_save_timer = 0.0
+	is_game_over = false
+	game_over_reason = ""
 
 	resources_changed.emit()
 	tech_tree_changed.emit()
 	infra_changed.emit()
+	special_projects_changed.emit()
 	game_loaded.emit()
 	return true
 
@@ -707,6 +1034,13 @@ func _apply_v3_save_data(data: Dictionary) -> void:
 			var key: String = str(infra_id)
 			if infra_definitions_by_id.has(key):
 				active_infra_counts[key] = maxi(0, int(infra_dict[infra_id]))
+
+	planet_stages.clear()
+	if data.has("planet_stages") and typeof(data["planet_stages"]) == TYPE_ARRAY:
+		var max_stage: int = maxi(1, get_planet_stage_count())
+		for raw_stage: Variant in data["planet_stages"] as Array:
+			var clamped_stage: int = clampi(int(raw_stage), 1, max_stage)
+			planet_stages.append(clamped_stage)
 
 
 func _migrate_legacy_v1_v2_save(data: Dictionary) -> void:
@@ -828,6 +1162,17 @@ func _load_enemy_definitions() -> void:
 			var def: EnemyData = EnemyData.from_dict(item as Dictionary)
 			enemy_definitions.append(def)
 			enemy_definitions_by_id[def.id] = def
+
+
+func _load_special_projects_definitions() -> void:
+	planet_stage_definitions.clear()
+	var rows: Array = _read_json_array(SPECIAL_PROJECTS_JSON_PATH)
+	for item: Variant in rows:
+		if typeof(item) == TYPE_DICTIONARY:
+			planet_stage_definitions.append(PlanetStageData.from_dict(item as Dictionary))
+	planet_stage_definitions.sort_custom(func(a: PlanetStageData, b: PlanetStageData) -> bool:
+		return a.stage < b.stage
+	)
 
 
 func _read_json_array(json_path: String) -> Array:
